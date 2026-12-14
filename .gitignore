@@ -17,3 +17,6 @@ Thumbs.db
 # IDE
 .vscode/settings.json
 .idea/
+
+# NotebookLM 동기화 원문 (외부 저작물, 공개 저장소 제외)
+00.통합자료실/참고자료/NLM-*.md
