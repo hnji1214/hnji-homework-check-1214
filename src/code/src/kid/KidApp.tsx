@@ -1,0 +1,211 @@
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { Bell, BookOpen, Gift, LogOut, Sun } from 'lucide-react'
+import { useApp } from '../store'
+import { PRAISES } from '../data'
+import { ScaleContext } from '../shared/frame'
+import { BearAvatar, Mascot, StarShape, Toast, cx } from '../shared/ui'
+import KidToday from './KidToday'
+import KidShop from './KidShop'
+import KidLogin from './KidLogin'
+import { KidBackBar, KidNews, KidRecords, KidWeekly } from './KidMore'
+
+export type KidScreen = 'login' | 'today' | 'shop' | 'records' | 'weekly' | 'news'
+
+export default function KidApp() {
+  const app = useApp()
+  const scale = useContext(ScaleContext)
+  const [screen, setScreen] = useState<KidScreen>('today')
+  const rootRef = useRef<HTMLDivElement>(null)
+  const badgeRef = useRef<HTMLButtonElement>(null)
+  const mainRef = useRef<HTMLDivElement>(null)
+  const [fly, setFly] = useState<{ key: number; x: number; y: number; dx: number; dy: number } | null>(null)
+  const [bumpKey, setBumpKey] = useState(0)
+  const [praise, setPraise] = useState<string | null>(null)
+  const [celebrate, setCelebrate] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+  const praiseTimer = useRef<number>(0)
+
+  const clearToast = useCallback(() => setToast(null), [])
+  const go = (s: KidScreen) => {
+    setScreen(s)
+    mainRef.current?.scrollTo({ top: 0 })
+  }
+
+  useEffect(() => {
+    if (!celebrate) return
+    const t = setTimeout(() => setCelebrate(false), 3000)
+    return () => clearTimeout(t)
+  }, [celebrate])
+
+  function onCheck(id: string, el: HTMLElement) {
+    const h = app.homework.find((x) => x.id === id)
+    if (!h) return
+    const res = app.kidToggle(id)
+    if (!res.done) return // 해제는 조용히
+    if (navigator.vibrate) navigator.vibrate(10)
+    const root = rootRef.current?.getBoundingClientRect()
+    const badge = badgeRef.current?.getBoundingClientRect()
+    const a = el.getBoundingClientRect()
+    if (root && badge) {
+      const x = (a.left + a.width / 2 - root.left) / scale
+      const y = (a.top + a.height / 2 - root.top) / scale
+      const bx = (badge.left + 22 - root.left) / scale
+      const by = (badge.top + badge.height / 2 - root.top) / scale
+      setFly({ key: Date.now(), x, y, dx: bx - x, dy: by - y })
+      setTimeout(() => {
+        setFly(null)
+        setBumpKey((k) => k + 1)
+      }, 650)
+    }
+    const p = PRAISES[Math.floor(Math.random() * PRAISES.length)].replace('{n}', String(h.stars))
+    setPraise(p)
+    clearTimeout(praiseTimer.current)
+    praiseTimer.current = window.setTimeout(() => setPraise(null), 1600)
+    if (res.allDone) setTimeout(() => setCelebrate(true), 700)
+  }
+
+  if (screen === 'login') {
+    return (
+      <div className="font-kid h-full">
+        <KidLogin onLogin={() => go('today')} />
+      </div>
+    )
+  }
+
+  const unreadNews = app.news.filter((n) => n.unread).length
+  const withHeader = screen === 'today' || screen === 'shop' || screen === 'records'
+
+  return (
+    <div ref={rootRef} className="font-kid relative flex h-full flex-col bg-kidbg text-gray-800">
+      {withHeader ? (
+        <header className="flex h-[72px] shrink-0 items-center gap-3 bg-white px-6">
+          <BearAvatar size={48} />
+          <span className="kid-card flex-1 text-gray-800">민지</span>
+          <button
+            ref={badgeRef}
+            onClick={() => go('records')}
+            aria-label={`내 별 ${app.available}개`}
+            className="kid-label tnum flex h-11 items-center gap-1.5 rounded-full bg-star-500 pr-4 pl-2.5 text-star-ink transition-transform active:scale-95"
+          >
+            <span key={bumpKey} className={cx('flex items-center gap-1.5', bumpKey > 0 && 'anim-bump')}>
+              <StarShape size={26} fill="#fff" stroke="#3D2E00" strokeWidth={1.4} />
+              {app.available}
+            </span>
+          </button>
+          <button onClick={() => go('news')} aria-label={`새 소식 ${unreadNews}개`} className="relative flex h-14 w-14 items-center justify-center rounded-full text-gray-800 hover:bg-gray-100">
+            <Bell size={30} />
+            {unreadNews > 0 && (
+              <span className="t-badge absolute top-2 right-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-700 px-1 text-white">
+                {unreadNews > 9 ? '9+' : unreadNews}
+              </span>
+            )}
+          </button>
+          <button onClick={() => go('login')} className="kid-label flex min-h-14 items-center gap-1.5 rounded-full px-3 text-gray-600 hover:bg-gray-100">
+            <LogOut size={26} /> 나가기
+          </button>
+        </header>
+      ) : screen === 'weekly' ? (
+        <KidBackBar back="내 기록" title="이번 주 돌아보기" onBack={() => go('records')} />
+      ) : (
+        <KidBackBar back="오늘" title="새 소식" onBack={() => go('today')} />
+      )}
+
+      <main ref={mainRef} className="no-scrollbar flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-[720px] px-8 pt-6 pb-10">
+          {screen === 'today' && <KidToday onCheck={onCheck} go={go} />}
+          {screen === 'shop' && <KidShop toast={setToast} />}
+          {screen === 'records' && <KidRecords go={go} />}
+          {screen === 'weekly' && <KidWeekly />}
+          {screen === 'news' && <KidNews />}
+        </div>
+      </main>
+
+      <nav className="flex h-20 shrink-0 items-center justify-around border-t border-gray-200 bg-white px-6" aria-label="아이 메뉴">
+        {(
+          [
+            { id: 'today', label: '오늘', icon: Sun },
+            { id: 'shop', label: '상점', icon: Gift },
+            { id: 'records', label: '내 기록', icon: BookOpen },
+          ] as const
+        ).map((t) => {
+          const active = screen === t.id || (t.id === 'records' && screen === 'weekly') || (t.id === 'today' && screen === 'news')
+          const Icon = t.icon
+          return (
+            <button
+              key={t.id}
+              onClick={() => go(t.id)}
+              aria-current={active ? 'page' : undefined}
+              className={cx(
+                'kid-label flex h-14 min-w-[168px] items-center justify-center gap-2 rounded-full px-6 transition-colors duration-200',
+                active ? 'bg-star-500 text-star-ink' : 'text-gray-600 hover:bg-gray-50',
+              )}
+            >
+              <Icon size={30} strokeWidth={2.2} /> {t.label}
+            </button>
+          )
+        })}
+      </nav>
+
+      {/* 별 날아가기 (LYR-102) */}
+      {fly && (
+        <span
+          key={fly.key}
+          className="pointer-events-none absolute z-50"
+          style={
+            {
+              left: fly.x,
+              top: fly.y,
+              animation: 'fly 650ms cubic-bezier(0.5, 0, 0.3, 1) forwards',
+              '--dx': `${fly.dx}px`,
+              '--dy': `${fly.dy}px`,
+            } as React.CSSProperties
+          }
+        >
+          <StarShape size={44} stroke="#8A5A00" strokeWidth={1} />
+        </span>
+      )}
+
+      {praise && (
+        <div role="status" className="anim-toast kid-card absolute bottom-[100px] left-1/2 z-40 flex items-center gap-3 rounded-full bg-gray-800 py-3 pr-6 pl-3 whitespace-nowrap text-white shadow-pop">
+          <Mascot size={40} mood="cheer" />
+          {praise}
+        </div>
+      )}
+
+      {celebrate && (
+        <button
+          onClick={() => setCelebrate(false)}
+          className="anim-fade absolute inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-[rgba(255,249,236,0.94)]"
+          aria-label="축하 닫기"
+        >
+          <div className="relative">
+            {Array.from({ length: 12 }, (_, i) => {
+              const ang = (i / 12) * Math.PI * 2
+              const r = 150 + (i % 3) * 30
+              return (
+                <span
+                  key={i}
+                  className="absolute top-1/2 left-1/2"
+                  style={
+                    {
+                      animation: `sparkle 1400ms ${i * 60}ms ease-out both`,
+                      '--sx': `${Math.cos(ang) * r}px`,
+                      '--sy': `${Math.sin(ang) * r}px`,
+                    } as React.CSSProperties
+                  }
+                >
+                  <StarShape size={i % 2 ? 22 : 30} stroke="#8A5A00" strokeWidth={1} />
+                </span>
+              )
+            })}
+            <Mascot size={180} mood="celebrate" className="anim-jump relative" />
+          </div>
+          <p className="kid-display text-gray-800">오늘 숙제 다 했다! 대단해!</p>
+          <p className="kid-body text-gray-600">누르면 닫혀</p>
+        </button>
+      )}
+
+      <Toast text={toast} onDone={clearToast} kid bottom={100} />
+    </div>
+  )
+}

@@ -1,0 +1,10 @@
+{
+  "description": "Helps design teams turn screen specifications, UI/UX reports, and style guides into polished, interactive design prototypes.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
