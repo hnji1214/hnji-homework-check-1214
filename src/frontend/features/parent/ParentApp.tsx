@@ -19,7 +19,7 @@ const TABS = [
   { id: 'more', label: '더보기', icon: Menu },
 ] as const
 
-export default function ParentApp() {
+export default function ParentApp({ inviteCode }: { inviteCode?: string } = {}) {
   const app = useApp()
   const [stack, setStack] = useState<PScreen[]>([{ id: 'home' }])
   const [toast, setToast] = useState<string | null>(null)
@@ -47,6 +47,19 @@ export default function ParentApp() {
   useEffect(() => {
     if (app.parentAuth === 'in') setStack([{ id: 'home' }])
   }, [app.parentAuth])
+
+  // 처음 열릴 때: 초대 링크면 초대 수락 화면, 아니면 세션을 확인해 화면을 정한다
+  const { initParent, openInvite } = app
+  useEffect(() => {
+    if (inviteCode) openInvite(inviteCode)
+    else void initParent()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // 서버 오류·알림 문구를 토스트로 보여 준다
+  useEffect(() => {
+    if (app.notice) setToast(app.notice.text)
+  }, [app.notice])
 
   if (app.parentAuth !== 'in') {
     return (
@@ -98,7 +111,7 @@ export default function ParentApp() {
         </nav>
       )}
 
-      <CheerSheet target={cheer} onClose={() => setCheer(null)} onSent={() => ctx.toast('칭찬을 보냈어요. 민지 화면에 바로 보여요')} />
+      <CheerSheet target={cheer} onClose={() => setCheer(null)} onSent={() => ctx.toast(`칭찬을 보냈어요. ${app.child.name} 화면에 바로 보여요`)} />
       <Toast text={toast} onDone={clearToast} bottom={hideTabs ? 32 : 100} />
     </div>
   )

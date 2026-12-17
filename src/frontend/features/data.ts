@@ -47,7 +47,11 @@ export const REWARD_ICONS: Record<RewardIconKey, { icon: LucideIcon; fg: string;
 }
 
 /* ---------- 날짜 ---------- */
-export const TODAY = '2027-01-14'
+/** 한국 시간 기준 오늘 (YYYY-MM-DD) */
+function kstToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+}
+export const TODAY = kstToday()
 const WD = ['일', '월', '화', '수', '목', '금', '토']
 export function parse(d: string) {
   const [y, m, dd] = d.split('-').map(Number)
@@ -129,142 +133,19 @@ export type NewsKind = 'heart' | 'gift' | 'star' | 'pencil'
 export type News = { id: string; kind: NewsKind; text: string; sub?: string; unread: boolean }
 export type DayCheer = { id: string; date: string; from: string; text: string }
 
-/* ---------- 시드 데이터 ---------- */
-let seq = 0
-const hw = (p: Partial<Homework> & Pick<Homework, 'subject' | 'title' | 'date'>): Homework => ({
-  id: `h${++seq}`,
-  stars: 1,
-  done: false,
-  ...p,
-})
-
-export const SEED_HOMEWORK: Homework[] = [
-  hw({ subject: 'math', title: '수학 익힘', amount: '1~10번', date: '2027-01-11', done: true, doneBy: '민지', doneAt: '17:20' }),
-  hw({
-    subject: 'korean',
-    title: '받아쓰기 연습',
-    amount: '3단원',
-    date: '2027-01-11',
-    done: true,
-    doneBy: '아빠',
-    doneAt: '20:10',
-    note: { from: '아빠', text: '글씨 예쁘게 썼네!', kind: 'done' },
-  }),
-  hw({ subject: 'reading', title: '책 20쪽 읽기', date: '2027-01-11', stars: 2, done: true, doneBy: '민지', doneAt: '19:05', repeat: true }),
-  hw({ subject: 'english', title: '영어 단어 10개', date: '2027-01-12', done: true, doneBy: '민지', doneAt: '16:40' }),
-  hw({ subject: 'academy', title: '수학 학원 숙제', amount: '교재 12쪽', date: '2027-01-12', done: true, doneBy: '민지', doneAt: '18:30' }),
-  hw({ subject: 'math', title: '연산 2쪽', date: '2027-01-13', excluded: '감기' }),
-  hw({ subject: 'etc', title: '그림일기 쓰기', date: '2027-01-13', done: true, doneBy: '민지', doneAt: '17:55' }),
-  hw({ subject: 'reading', title: '책 20쪽 읽기', date: '2027-01-13', stars: 2, done: true, doneBy: '민지', doneAt: '20:00', repeat: true }),
-  hw({
-    subject: 'math',
-    title: '수학 익힘',
-    amount: '11~20번',
-    date: TODAY,
-    note: { from: '엄마', text: '15번은 다시 풀어 보자', kind: 'redo' },
-  }),
-  hw({
-    subject: 'korean',
-    title: '받아쓰기 연습',
-    amount: '4단원',
-    date: TODAY,
-    done: true,
-    doneBy: '민지',
-    doneAt: '16:30',
-    cheer: { from: '할머니', text: '글씨가 반듯해졌네!' },
-  }),
-  hw({ subject: 'reading', title: '책 20쪽 읽기', date: TODAY, stars: 2, repeat: true }),
-  hw({ subject: 'english', title: '영어 단어 10개', date: '2027-01-15' }),
-  hw({ subject: 'science', title: '강낭콩 관찰 일지', date: '2027-01-15', stars: 2 }),
-  hw({ subject: 'reading', title: '책 20쪽 읽기', date: '2027-01-16', stars: 2, repeat: true }),
-]
-
-export const SEED_REWARDS: Reward[] = [
-  { id: 'r1', name: '게임 30분', stars: 20, icon: 'game', desc: '숙제 다 한 뒤에!' },
-  { id: 'r2', name: '아이스크림', stars: 10, icon: 'icecream' },
-  { id: 'r3', name: '영화 보기', stars: 40, icon: 'movie', soldOut: true },
-  { id: 'r4', name: '원하는 저녁 메뉴', stars: 30, icon: 'dinner' },
-  { id: 'r5', name: '새 책 고르기', stars: 5, icon: 'book' },
-  { id: 'r6', name: '공원 가기', stars: 15, icon: 'park' },
-]
-
-export const SEED_EXCHANGES: Exchange[] = [
-  { id: 'e1', rewardId: 'r1', stars: 20, status: 'requested', requestedAt: '1/13 19:00' },
-  { id: 'e2', rewardId: 'r2', stars: 10, status: 'approved', requestedAt: '1/11 18:10', handledBy: '엄마', handledAt: '1/11' },
-  { id: 'e3', rewardId: 'r3', stars: 40, status: 'delivered', requestedAt: '1/4 17:00', handledBy: '아빠', handledAt: '1/5' },
-  { id: 'e4', rewardId: 'r1', stars: 20, status: 'rejected', requestedAt: '1/3 18:00', handledBy: '엄마', handledAt: '1/3', note: '이번 주말에 하자!' },
-]
-
-const ledgerRaw: Omit<Ledger, 'after' | 'id'>[] = [
-  { date: '2027-01-14', type: 'earn', label: '받아쓰기 연습', delta: 1, by: '민지', kidVisible: true },
-  { date: '2027-01-13', type: 'earn', label: '책 20쪽 읽기', delta: 2, by: '민지', kidVisible: true },
-  { date: '2027-01-13', type: 'earn', label: '그림일기 쓰기', delta: 1, by: '민지', kidVisible: true },
-  { date: '2027-01-12', type: 'earn', label: '수학 학원 숙제', delta: 1, by: '민지', kidVisible: true },
-  { date: '2027-01-12', type: 'earn', label: '영어 단어 10개', delta: 1, by: '민지', kidVisible: true },
-  { date: '2027-01-12', type: 'adjust', label: '동생을 도와줘서', delta: 5, by: '엄마', kidVisible: true },
-  { date: '2027-01-11', type: 'earn', label: '책 20쪽 읽기', delta: 2, by: '민지', kidVisible: true },
-  { date: '2027-01-11', type: 'earn', label: '받아쓰기 연습', delta: 1, by: '아빠', kidVisible: true },
-  { date: '2027-01-11', type: 'earn', label: '수학 익힘', delta: 1, by: '민지', kidVisible: true },
-  { date: '2027-01-11', type: 'spend', label: '아이스크림', delta: -10, by: '엄마', kidVisible: true },
-  { date: '2027-01-11', type: 'bonus', label: '1/4~1/10 주간 보너스', delta: 10, kidVisible: true },
-  { date: '2027-01-08', type: 'revoke', label: '연산 1쪽 (아빠)', delta: -1, by: '아빠', kidVisible: false },
-]
-export const SEED_BALANCE = 25
-export const SEED_LEDGER: Ledger[] = (() => {
-  let after = SEED_BALANCE
-  return ledgerRaw.map((l, i) => {
-    const row = { ...l, id: `l${i}`, after }
-    after -= l.delta
-    return row
-  })
-})()
-
-export const SEED_NOTIS: Noti[] = [
-  { id: 'n1', text: "민지가 '게임 30분'을 신청했어요.", time: '1/13 19:00', unread: true, to: 'exchange' },
-  { id: 'n2', text: '지난주 보너스 달성! 10포인트가 지급됐어요.', time: '1/11 07:30', unread: true, to: 'bonus' },
-  { id: 'n3', text: '할머니가 함께하게 됐어요.', time: '1/10', unread: false, to: 'family' },
-  { id: 'n4', text: '민지 PIN이 잠겼어요. 3분 뒤 풀려요.', time: '1/9', unread: false, to: 'family' },
-]
-
-export const SEED_NEWS: News[] = [
-  { id: 'k1', kind: 'heart', text: '할머니가 칭찬을 보냈어!', sub: '"글씨가 반듯해졌네!"', unread: true },
-  { id: 'k2', kind: 'pencil', text: '엄마가 수학 익힘을 다시 보자고 했어', sub: '"15번은 다시 풀어 보자"', unread: false },
-  { id: 'k3', kind: 'gift', text: '아이스크림을 곧 받을 수 있어!', unread: false },
-  { id: 'k4', kind: 'star', text: '이번 주 보너스 별 10개!', unread: false },
-]
-
-export const SEED_DAY_CHEERS: DayCheer[] = [
-  { id: 'c1', date: '2027-01-13', from: '할머니', text: '오늘도 멋졌어!' },
-  { id: 'c2', date: '2027-01-12', from: '아빠', text: '꾸준히 하는 모습 최고야' },
-  { id: 'c3', date: '2027-01-11', from: '엄마', text: '받아쓰기 다 맞았네!' },
-]
-
-/** 이번 주 이전 날짜의 월간 현황 (정적) */
-export const PAST_MONTH: Record<string, 'all' | 'some' | 'none'> = {
-  '2027-01-04': 'all',
-  '2027-01-05': 'all',
-  '2027-01-06': 'some',
-  '2027-01-07': 'all',
-  '2027-01-08': 'all',
+/* ---------- API 응답 변환 보조 ---------- */
+const NAME_TO_SUBJECT: Record<string, SubjectKey> = {
+  국어: 'korean', 수학: 'math', 영어: 'english', 과학: 'science', 사회: 'social', 독서: 'reading', 학원: 'academy', 기타: 'etc',
 }
-
-/** 최근 8주 완수율 (마지막 주는 실시간으로 덮어씀) */
-export const WEEKLY_RATES = [
-  { label: '11/23', rate: 68 },
-  { label: '11/30', rate: 85 },
-  { label: '12/7', rate: 78 },
-  { label: '12/14', rate: 91 },
-  { label: '12/21', rate: 74 },
-  { label: '12/28', rate: 71 },
-  { label: '1/4', rate: 92 },
-]
-
-export const BONUS_HISTORY = [
-  { range: '1/4~1/10', rate: 92, achieved: true, points: 10 },
-  { range: '12/28~1/3', rate: 71, achieved: false, points: 0 },
-  { range: '12/21~12/27', rate: 74, achieved: false, points: 0 },
-  { range: '12/14~12/20', rate: 91, achieved: true, points: 10 },
-]
+/** 과목 색상 코드(기본 과목은 키와 동일) 또는 이름으로 화면 과목 키를 정한다. 모르면 기타 */
+export function subjectKeyOf(s: { name: string; color?: string | null }): SubjectKey {
+  if (s.color && s.color in SUBJECTS) return s.color as SubjectKey
+  return NAME_TO_SUBJECT[s.name] ?? 'etc'
+}
+/** ISO 일시(+09:00) -> 날짜 / 시각 (일시 문자열의 한국 시간 부분을 그대로 사용) */
+export const isoDate = (t: string) => t.slice(0, 10)
+export const isoHm = (t: string) => t.slice(11, 16)
+export const mdHm = (t: string) => `${mdShort(isoDate(t))} ${isoHm(t)}`
 
 export const PRAISES = [
   '우와, 하나 끝! 별 {n}개 받았어',

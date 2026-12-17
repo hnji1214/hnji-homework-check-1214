@@ -7,12 +7,12 @@ import { Mascot, RewardIcon, StarShape, cx } from '../shared/ui'
 import { KidButton, StarPill } from './parts'
 
 export default function KidShop({ toast }: { toast: (t: string) => void }) {
-  const { rewards, exchanges, available, reserved, requestExchange } = useApp()
+  const { rewards, allRewards, exchanges, available, reserved, requestExchange } = useApp()
   const [confirm, setConfirm] = useState<Reward | null>(null)
 
   const pendingNames = exchanges
     .filter((e) => e.status === 'requested')
-    .map((e) => rewards.find((r) => r.id === e.rewardId)?.name)
+    .map((e) => allRewards.find((r) => r.id === e.rewardId)?.name)
     .filter(Boolean)
 
   const sorted = [...rewards].sort((a, b) => Number(!!a.soldOut) - Number(!!b.soldOut) || a.stars - b.stars)
@@ -101,10 +101,11 @@ export default function KidShop({ toast }: { toast: (t: string) => void }) {
             </p>
             <div className="flex w-full flex-col gap-3">
               <KidButton
-                onClick={() => {
-                  requestExchange(confirm.id)
+                onClick={async () => {
+                  const id = confirm.id
                   setConfirm(null)
-                  toast('신청 완료! 엄마 아빠가 확인하면 받을 수 있어')
+                  const msg = await requestExchange(id)
+                  if (msg) toast(msg)
                 }}
               >
                 응, 바꿀래!

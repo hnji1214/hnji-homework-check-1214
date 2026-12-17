@@ -1,7 +1,8 @@
 "use client"
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { AlertCircle, AlertTriangle, Check, ChevronLeft, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck, Smartphone, Tablet } from 'lucide-react'
 import { useApp } from '../store'
+import { http, isApiError } from '@/lib/client/api'
 import { SUBJECTS, SUBJECT_ORDER } from '../data'
 import { Mascot, SubjectIcon, cx } from '../shared/ui'
 import { AVATARS, Avatar, type AvatarKey } from '../shared/avatars'
@@ -108,14 +109,16 @@ function Logo({ size = 88 }: { size?: number }) {
 }
 
 const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
-function useFake() {
+/** 비동기 작업 중 표시. 끝나면 로딩을 해제한다 */
+function useBusy() {
   const [loading, setLoading] = useState(false)
-  const run = (fn: () => void) => {
+  const run = async <T,>(fn: () => Promise<T>): Promise<T> => {
     setLoading(true)
-    setTimeout(() => {
+    try {
+      return await fn()
+    } finally {
       setLoading(false)
-      fn()
-    }, 700)
+    }
   }
   return { loading, run }
 }
@@ -125,6 +128,11 @@ export default function AuthFlow({ toast }: { toast: Toast }) {
   const { parentAuth } = useApp()
   return (
     <div className="flex h-full flex-col bg-white">
+      {parentAuth === 'boot' && (
+        <div className="flex flex-1 items-center justify-center">
+          <Loader2 size={32} className="animate-spin text-gray-400" aria-label="불러오는 중" />
+        </div>
+      )}
       {parentAuth === 'login' && <Login />}
       {parentAuth === 'signup' && <Signup />}
       {parentAuth === 'reset' && <Reset />}
@@ -136,18 +144,21 @@ export default function AuthFlow({ toast }: { toast: Toast }) {
 
 /* ---------- SCR-001 로그인 ---------- */
 function Login() {
-  const { setParentAuth, setMode } = useApp()
+  const app = useApp()
+  const { setParentAuth } = app
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [err, setErr] = useState('')
   const [emailErr, setEmailErr] = useState('')
-  const { loading, run } = useFake()
+  const { loading, run } = useBusy()
 
-  const submit = () => {
+  const submit = async () => {
     setErr('')
     if (!emailOk(email)) return setEmailErr('이메일 형식을 확인해 주세요')
     setEmailErr('')
-    run(() => (pw.length >= 8 ? setParentAuth('in') : setErr('이메일 또는 비밀번호가 맞지 않아요')))
+    const e = await run(() => app.login(email.trim(), pw))
+    if (!e) return
+    setErr(e.code === 'INVALID_CREDENTIALS' ? '이메일 또는 비밀번호가 맞지 않아요' : e.code === 'RATE_LIMITED' ? '시도가 너무 많아요. 잠시 뒤에 다시 해 주세요' : e.message)
   }
 
   return (
@@ -182,10 +193,10 @@ function Login() {
         </Btn>
       </div>
       <div className="mt-8 flex flex-col items-center gap-1">
-        <Btn variant="ghost" size="sm" className="text-gray-600" onClick={() => setParentAuth('invite')}>
+        <Btn variant="ghost" size="sm" className="text-gray-600" onClick={() => app.openInvite(null)}>
           <Mail size={16} /> 초대 링크로 들어왔어요
         </Btn>
-        <Btn variant="ghost" size="sm" className="text-gray-600" onClick={() => setMode('kid')}>
+        <Btn variant="ghost" size="sm" className="text-gray-600" onClick={app.goKid}>
           <Tablet size={16} /> 아이 화면으로 전환
         </Btn>
       </div>
@@ -195,35 +206,38 @@ function Login() {
 
 /* ---------- SCR-001 가입 ---------- */
 function Signup() {
-  const { setParentAuth, setFamilyName } = useApp()
+  const app = useApp()
+  const { setParentAuth } = app
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [name, setName] = useState('')
   const [family, setFamily] = useState('')
   const [exists, setExists] = useState(false)
+  const [other, setOther] = useState('')
   const [tried, setTried] = useState(false)
-  const { loading, run } = useFake()
+  const { loading, run } = useBusy()
   const errs = {
     email: tried && !emailOk(email) ? '이메일 형식을 확인해 주세요' : '',
     pw: tried && pw.length < 8 ? '8자 이상으로 만들어 주세요' : '',
   }
   const filled = email && pw && name.trim() && family.trim()
 
-  const submit = () => {
+  const submit = async () => {
     setTried(true)
     setExists(false)
+    setOther('')
     if (!emailOk(email) || pw.length < 8) return
-    run(() => {
-      if (email.toLowerCase() === 'mom@example.com') return setExists(true)
-      setFamilyName(family.trim())
-      setParentAuth('onboarding')
-    })
+    const e = await run(() => app.signup({ email: email.trim(), password: pw, displayName: name.trim(), familyName: family.trim() }))
+    if (!e) return
+    if (e.code === 'EMAIL_EXISTS') setExists(true)
+    else setOther(e.fields ? Object.values(e.fields)[0] : e.message)
   }
 
   return (
     <>
       <BackHeader title="가족 만들기" onBack={() => setParentAuth('login')} />
       <div className="no-scrollbar flex-1 space-y-5 overflow-y-auto px-5 py-6">
+        {other && <ErrorBox>{other}</ErrorBox>}
         {exists && (
           <ErrorBox>
             이미 가입된 이메일이에요. 로그인해 주세요
@@ -255,7 +269,17 @@ function Reset() {
   const { setParentAuth } = useApp()
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
-  const { loading, run } = useFake()
+  const [err, setErr] = useState('')
+  const { loading, run } = useBusy()
+  const send = async () => {
+    setErr('')
+    try {
+      await run(() => http.post('/api/auth/password-reset', { email: email.trim() }))
+      setSent(true)
+    } catch (e) {
+      setErr(isApiError(e) ? e.message : '잠깐 문제가 생겼어요. 다시 시도해 주세요.')
+    }
+  }
   return (
     <>
       <BackHeader title="비밀번호 재설정" onBack={() => setParentAuth('login')} />
@@ -278,8 +302,9 @@ function Reset() {
         ) : (
           <div className="space-y-5">
             <p className="t-body text-gray-600">가입한 이메일을 적어 주시면 비밀번호를 바꿀 수 있는 링크를 보내 드려요.</p>
+            {err && <ErrorBox>{err}</ErrorBox>}
             <Field label="이메일" type="email" value={email} onChange={setEmail} placeholder="mom@example.com" />
-            <SubmitBtn loading={loading} disabled={!emailOk(email)} onClick={() => run(() => setSent(true))}>
+            <SubmitBtn loading={loading} disabled={!emailOk(email)} onClick={send}>
               재설정 메일 보내기
             </SubmitBtn>
           </div>
@@ -290,54 +315,106 @@ function Reset() {
 }
 
 /* ---------- SCR-015 초대 수락 ---------- */
+const lastSegment = (v: string) => v.trim().replace(/\/+$/, '').split('/').pop() ?? ''
+type InviteInfo = { familyName: string; inviterName: string; inviteeLabel: string | null; expiresAt: string }
+
 function Invite({ toast }: { toast: Toast }) {
-  const { setParentAuth } = useApp()
+  const app = useApp()
+  const { setParentAuth, inviteCode } = app
+  const [raw, setRaw] = useState('')
+  const [info, setInfo] = useState<InviteInfo | null>(null)
+  const [bad, setBad] = useState('')
   const [tab, setTab] = useState<'new' | 'have'>('new')
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
-  const [name, setName] = useState('할머니')
-  const { loading, run } = useFake()
+  const [name, setName] = useState('')
+  const [err, setErr] = useState('')
+  const { loading, run } = useBusy()
+
+  useEffect(() => {
+    setInfo(null)
+    setBad('')
+    if (!inviteCode) return
+    http
+      .get<InviteInfo>(`/api/invites/${encodeURIComponent(inviteCode)}`)
+      .then((d) => {
+        setInfo(d)
+        setName((n) => n || d.inviteeLabel || '')
+      })
+      .catch((e) => setBad(isApiError(e, 'INVITE_INVALID') ? '만료됐거나 이미 쓴 초대 링크예요. 보내 준 분께 새 링크를 부탁해 주세요' : isApiError(e) ? e.message : '잠깐 문제가 생겼어요'))
+  }, [inviteCode])
+
+  const until = info ? `${Number(info.expiresAt.slice(5, 7))}월 ${Number(info.expiresAt.slice(8, 10))}일까지 쓸 수 있어요` : ''
   const ok = emailOk(email) && pw.length >= 8 && (tab === 'have' || name.trim())
+
+  const accept = async () => {
+    if (!inviteCode) return
+    setErr('')
+    const e = await run(() => app.acceptInvite(inviteCode, { mode: tab === 'new' ? 'SIGNUP' : 'LOGIN', email: email.trim(), password: pw, displayName: name.trim() }))
+    if (!e) return toast(`"${info?.familyName ?? '우리집'}"에 합류했어요`)
+    if (e.code === 'EMAIL_EXISTS') {
+      setTab('have')
+      setErr('이미 가입된 이메일이에요. 비밀번호를 넣고 합류해 주세요')
+    } else if (e.code === 'INVALID_CREDENTIALS') setErr('이메일 또는 비밀번호가 맞지 않아요')
+    else if (e.code === 'ALREADY_IN_FAMILY') setErr('이미 다른 가족에 속한 계정이에요')
+    else if (e.code === 'INVITE_INVALID') setBad('만료됐거나 이미 쓴 초대 링크예요')
+    else setErr(e.fields ? Object.values(e.fields)[0] : e.message)
+  }
+
   return (
     <>
       <BackHeader title="초대 수락" onBack={() => setParentAuth('login')} />
       <div className="no-scrollbar flex-1 overflow-y-auto px-5 py-6">
-        <div className="flex flex-col items-center rounded-[20px] bg-star-100 px-5 py-6 text-center">
-          <Mascot size={64} mood="cheer" />
-          <p className="t-h1 mt-3 text-gray-800">엄마가 "우리집"에 초대했어요</p>
-          <p className="t-body mt-1 text-gray-800">할머니로 함께해 주세요</p>
-          <p className="t-caption mt-2 rounded-full bg-white/70 px-3 py-1 text-gray-600">1월 21일까지 쓸 수 있어요</p>
-        </div>
-        <div className="mt-6">
-          <Segmented
-            value={tab}
-            onChange={setTab}
-            options={[
-              { v: 'new', l: '처음이에요' },
-              { v: 'have', l: '계정이 있어요' },
-            ]}
-          />
-        </div>
-        <div className="mt-5 space-y-4">
-          <Field label="이메일" required type="email" value={email} onChange={setEmail} placeholder="grandma@example.com" />
-          <Field label="비밀번호" required type="password" value={pw} onChange={setPw} placeholder="8자 이상" />
-          {tab === 'new' && <Field label="부를 이름" required value={name} onChange={setName} hint="아이 화면에 이 이름으로 보여요" />}
-        </div>
+        {!inviteCode ? (
+          <div className="space-y-4">
+            <p className="t-body text-gray-600">받은 초대 링크를 붙여 넣어 주세요.</p>
+            <Field label="초대 링크" value={raw} onChange={setRaw} placeholder="https://.../invite/..." />
+            <SubmitBtn disabled={!lastSegment(raw)} onClick={() => app.openInvite(lastSegment(raw))}>
+              확인하기
+            </SubmitBtn>
+          </div>
+        ) : bad ? (
+          <ErrorBox>{bad}</ErrorBox>
+        ) : !info ? (
+          <div className="flex justify-center py-16">
+            <Loader2 size={28} className="animate-spin text-gray-400" aria-label="불러오는 중" />
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-col items-center rounded-[20px] bg-star-100 px-5 py-6 text-center">
+              <Mascot size={64} mood="cheer" />
+              <p className="t-h1 mt-3 text-gray-800">
+                {info.inviterName}님이 "{info.familyName}"에 초대했어요
+              </p>
+              {info.inviteeLabel && <p className="t-body mt-1 text-gray-800">{info.inviteeLabel}(으)로 함께해 주세요</p>}
+              <p className="t-caption mt-2 rounded-full bg-white/70 px-3 py-1 text-gray-600">{until}</p>
+            </div>
+            <div className="mt-6">
+              <Segmented
+                value={tab}
+                onChange={setTab}
+                options={[
+                  { v: 'new', l: '처음이에요' },
+                  { v: 'have', l: '계정이 있어요' },
+                ]}
+              />
+            </div>
+            <div className="mt-5 space-y-4">
+              {err && <ErrorBox>{err}</ErrorBox>}
+              <Field label="이메일" required type="email" value={email} onChange={setEmail} placeholder="grandma@example.com" autoComplete="email" />
+              <Field label="비밀번호" required type="password" value={pw} onChange={setPw} placeholder="8자 이상" autoComplete={tab === 'new' ? 'new-password' : 'current-password'} />
+              {tab === 'new' && <Field label="부를 이름" required value={name} onChange={setName} hint="아이 화면에 이 이름으로 보여요" />}
+            </div>
+          </>
+        )}
       </div>
-      <div className="border-t border-gray-200 px-5 pt-3 pb-6">
-        <SubmitBtn
-          loading={loading}
-          disabled={!ok}
-          onClick={() =>
-            run(() => {
-              setParentAuth('in')
-              toast('"우리집"에 합류했어요')
-            })
-          }
-        >
-          가족에 합류하기
-        </SubmitBtn>
-      </div>
+      {inviteCode && info && !bad && (
+        <div className="border-t border-gray-200 px-5 pt-3 pb-6">
+          <SubmitBtn loading={loading} disabled={!ok} onClick={accept}>
+            가족에 합류하기
+          </SubmitBtn>
+        </div>
+      )}
     </>
   )
 }
@@ -399,7 +476,7 @@ function StepIndicator({ step }: { step: number }) {
 function Onboarding({ toast }: { toast: Toast }) {
   const app = useApp()
   const [step, setStep] = useState(1)
-  const [name, setName] = useState('민지')
+  const [name, setName] = useState('')
   const [avatar, setAvatar] = useState<AvatarKey>('bear')
   const [pin, setPin] = useState('')
   const [pin2, setPin2] = useState('')
@@ -409,26 +486,30 @@ function Onboarding({ toast }: { toast: Toast }) {
   const [points, setPoints] = useState(10)
   const [device, setDevice] = useState<'kid' | 'parent' | null>(null)
   const [deviceName, setDeviceName] = useState('거실 태블릿')
-  const { loading, run } = useFake()
+  const [err, setErr] = useState('')
+  const { loading, run } = useBusy()
 
   const mismatch = pin.length === 4 && pin2.length === 4 && pin !== pin2
   const weak = pin.length === 4 && WEAK.includes(pin)
   const step1Ok = name.trim() && pin.length === 4 && pin === pin2
   const titles = ['우리 아이를 소개해 주세요', '이렇게 시작할게요', '이 기기를 누가 쓰나요?']
 
-  function finish() {
-    run(() => {
-      app.setChild({ name: name.trim(), avatar })
-      app.setKidPin(pin)
-      app.setBonus({ ...app.bonus, enabled: bonusOn, percent, points })
-      app.setParentAuth('in')
-      if (device === 'kid') {
-        app.setKidLoggedIn(false)
-        app.setMode('kid')
-      } else {
-        toast('준비가 끝났어요. 첫 숙제를 등록해 볼까요?')
-      }
-    })
+  async function finish() {
+    setErr('')
+    const e = await run(() =>
+      app.finishOnboarding({
+        name: name.trim(),
+        avatar,
+        pin,
+        bonus: { enabled: bonusOn, period: 'week', criterion: 'rate', percent, points },
+        deviceLabel: device === 'kid' ? deviceName.trim() : null,
+      }),
+    )
+    if (e) {
+      setErr(e.code === 'CHILD_LIMIT' ? '이미 아이가 등록되어 있어요' : e.fields ? Object.values(e.fields)[0] : e.message)
+      return
+    }
+    if (device !== 'kid') toast('준비가 끝났어요. 첫 숙제를 등록해 볼까요?')
   }
 
   return (
@@ -448,6 +529,11 @@ function Onboarding({ toast }: { toast: Toast }) {
       </header>
 
       <div className="no-scrollbar flex-1 overflow-y-auto px-5 py-6">
+        {err && (
+          <div className="mb-4">
+            <ErrorBox>{err}</ErrorBox>
+          </div>
+        )}
         {step === 1 && (
           <div className="anim-fade space-y-6">
             <Field label="이름 또는 별명" required value={name} onChange={setName} placeholder="예: 민지" />

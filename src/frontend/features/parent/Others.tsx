@@ -1,52 +1,74 @@
 "use client"
-import { useState } from 'react'
-import { ChevronRight, Copy, HelpCircle, Laptop, Link2, LogOut, Plus, Share2, Tablet, Type } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChevronRight, Copy, HelpCircle, Laptop, Link2, LogOut, Plus, Share2, Tablet, Trash2, Type } from 'lucide-react'
 import { useApp } from '../store'
-import { AVATARS, Avatar } from '../shared/avatars'
-import { BONUS_HISTORY, SUBJECTS, SUBJECT_ORDER, WEEK, WEEKLY_RATES, mdShort, type LedgerType } from '../data'
+import { errText, http } from '@/lib/client/api'
+import { AVATARS, Avatar, type AvatarKey } from '../shared/avatars'
+import { SUBJECTS, TODAY, WEEK, addDays, iso, mdShort, parse, subjectKeyOf, type LedgerType } from '../data'
 import { Laurel, Sheet, StarShape, SubjectIcon, Switch, cx } from '../shared/ui'
 import { Btn, Card, Chip, Label, PHeader, SectionHead, Segmented, Stepper, inputCls, type PCtx } from './pui'
 
 /* ---------- SCR-010 리포트 ---------- */
 const PERIODS = ['이번 주', '지난주', '이번 달', '지난달'] as const
-const STATIC_PERIOD: Record<string, { rate: number; done: number; total: number; ex: number; subjects: [string, number, number][]; got: number; used: number }> = {
-  지난주: { rate: 92, done: 12, total: 13, ex: 1, subjects: [['math', 4, 4], ['korean', 3, 3], ['english', 2, 3], ['reading', 3, 3]], got: 25, used: 10 },
-  '이번 달': { rate: 84, done: 21, total: 25, ex: 2, subjects: [['math', 7, 8], ['korean', 5, 6], ['english', 4, 5], ['reading', 5, 6]], got: 43, used: 10 },
-  지난달: { rate: 89.5, done: 51, total: 57, ex: 3, subjects: [['math', 18, 20], ['korean', 12, 15], ['english', 9, 15], ['reading', 12, 12]], got: 61, used: 40 },
+type ReportData = {
+  summary: { total: number; done: number; excluded: number; rate: number | null }
+  bySubject: { name: string; color: string; total: number; done: number; excluded: number }[]
+  streak: { current: number; best: number }
+  weeklyTrend: { weekStart: string; rate: number | null }[]
+  bonusResults: { periodId: string; start: string; end: string; result: string; paidPoints: number }[]
+  points: { earned: number; used: number }
+}
+
+/** 기간 이름 -> 조회 범위 */
+function rangeOf(p: (typeof PERIODS)[number]): [string, string] {
+  if (p === '이번 주') return [WEEK[0], WEEK[6]]
+  if (p === '지난주') return [addDays(WEEK[0], -7), addDays(WEEK[0], -1)]
+  const t = parse(TODAY)
+  const off = p === '이번 달' ? 0 : -1
+  return [iso(new Date(t.getFullYear(), t.getMonth() + off, 1)), iso(new Date(t.getFullYear(), t.getMonth() + off + 1, 0))]
 }
 
 export function Report({ ctx }: { ctx: PCtx }) {
   const app = useApp()
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>('이번 주')
-  const live = period === '이번 주'
-  const weekItems = app.homework.filter((h) => WEEK.includes(h.date) && !h.excluded)
-  const data = live
-    ? {
-        rate: app.week.rate,
-        done: app.week.done,
-        total: app.week.total,
-        ex: app.week.excluded,
-        subjects: SUBJECT_ORDER.map((s) => {
-          const it = weekItems.filter((h) => h.subject === s)
-          return [s, it.filter((h) => h.done).length, it.length] as [string, number, number]
-        }).filter(([, , t]) => t > 0),
-        got: app.ledger.filter((l) => WEEK.includes(l.date) && l.delta > 0).reduce((s, l) => s + l.delta, 0),
-        used: -app.ledger.filter((l) => WEEK.includes(l.date) && l.type === 'spend').reduce((s, l) => s + l.delta, 0),
-      }
-    : STATIC_PERIOD[period]
+  const [rep, setRep] = useState<ReportData | null>(null)
 
-  const rates = [...WEEKLY_RATES, { label: '1/11', rate: app.week.rate }]
+  useEffect(() => {
+    let alive = true
+    const [from, to] = rangeOf(period)
+    http
+      .get<ReportData>(`/api/reports?from=${from}&to=${to}`)
+      .then((d) => alive && setRep(d))
+      .catch((e) => alive && app.say(errText(e)))
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [period])
+
+  const sm = rep?.summary
+  const data = {
+    rate: Math.round(sm?.rate ?? 0),
+    done: sm?.done ?? 0,
+    total: (sm?.total ?? 0) - (sm?.excluded ?? 0),
+    ex: sm?.excluded ?? 0,
+    subjects: (rep?.bySubject ?? []).map((b) => [subjectKeyOf(b), b.done, b.total - b.excluded] as [string, number, number]).filter(([, , t]) => t > 0),
+    got: rep?.points.earned ?? 0,
+    used: rep?.points.used ?? 0,
+  }
+  const rates = (rep?.weeklyTrend ?? []).map((w) => ({ label: mdShort(w.weekStart), rate: Math.round(w.rate ?? 0) }))
+  const last = Math.max(rates.length - 1, 1)
   const W = 320,
     H = 170,
     pl = 28,
     pr = 12,
     pt = 22,
     pb = 24
-  const x = (i: number) => pl + (i * (W - pl - pr)) / (rates.length - 1)
+  const x = (i: number) => pl + (i * (W - pl - pr)) / last
   const y = (v: number) => pt + ((100 - v) * (H - pt - pb)) / 60 - 0
   const yc = (v: number) => y(Math.max(40, v))
   const line = rates.map((r, i) => `${i ? 'L' : 'M'}${x(i)},${yc(r.rate)}`).join(' ')
-  const area = `${line} L${x(rates.length - 1)},${H - pb} L${x(0)},${H - pb} Z`
+  const area = rates.length ? `${line} L${x(rates.length - 1)},${H - pb} L${x(0)},${H - pb} Z` : ''
 
   return (
     <>
@@ -72,9 +94,9 @@ export function Report({ ctx }: { ctx: PCtx }) {
             <p className="t-caption text-gray-600">연속 달성</p>
             <p className="t-display tnum mt-1 flex items-center gap-1 text-gray-800">
               <Laurel size={28} />
-              {app.streak}일
+              {rep?.streak.current ?? 0}일
             </p>
-            <p className="t-caption text-gray-600">최고 기록 12일</p>
+            <p className="t-caption text-gray-600">최고 기록 {rep?.streak.best ?? 0}일</p>
           </Card>
         </div>
 
@@ -130,10 +152,13 @@ export function Report({ ctx }: { ctx: PCtx }) {
         <Card onClick={() => ctx.nav({ id: 'rewards', tab: 'bonus' })}>
           <SectionHead title="보너스 결과" right={<ChevronRight size={20} className="text-gray-500" />} />
           <div className="space-y-1.5">
-            {BONUS_HISTORY.slice(0, 2).map((b) => (
-              <p key={b.range} className="t-body flex justify-between text-gray-800">
-                <span className="tnum">{b.range}</span>
-                <span className={b.achieved ? 'font-semibold text-done-text' : 'text-gray-600'}>{b.achieved ? `달성 +${b.points}` : '미달성'}</span>
+            {(rep?.bonusResults ?? []).length === 0 && <p className="t-caption text-gray-600">아직 판정된 결과가 없어요</p>}
+            {(rep?.bonusResults ?? []).slice(0, 2).map((b) => (
+              <p key={b.periodId} className="t-body flex justify-between text-gray-800">
+                <span className="tnum">
+                  {mdShort(b.start)}~{mdShort(b.end)}
+                </span>
+                <span className={b.result === 'ACHIEVED' ? 'font-semibold text-done-text' : 'text-gray-600'}>{b.result === 'ACHIEVED' ? `달성 +${b.paidPoints}` : b.result === 'NO_HOMEWORK' ? '숙제 없음' : '미달성'}</span>
               </p>
             ))}
           </div>
@@ -157,9 +182,82 @@ export function Report({ ctx }: { ctx: PCtx }) {
 }
 
 /* ---------- SCR-012 가족 관리·설정 ---------- */
+type FamilyData = {
+  family: { name: string }
+  guardians: { id: string; displayName: string; email: string; isOwner: boolean }[]
+  child: { id: string; name: string; avatar: AvatarKey; locked: boolean } | null
+  me: { id: string; isOwner: boolean }
+}
+type Device = { id: string; label: string; lastUsedAt: string | null; isCurrent: boolean }
+type Invite = { id: string; inviteeLabel: string | null; url: string; expiresAt: string }
+
 export function Family({ ctx }: { ctx: PCtx }) {
   const app = useApp()
-  const [invite, setInvite] = useState(false)
+  const [fam, setFam] = useState<FamilyData | null>(null)
+  const [devices, setDevices] = useState<Device[]>([])
+  const [invites, setInvites] = useState<Invite[]>([])
+  const [sheet, setSheet] = useState<null | 'invite' | 'device' | 'child' | 'pin' | 'delete'>(null)
+  const [busy, setBusy] = useState(false)
+  // 시트 입력값
+  const [label, setLabel] = useState('')
+  const [created, setCreated] = useState<Invite | null>(null)
+  const [cName, setCName] = useState('')
+  const [cAvatar, setCAvatar] = useState<AvatarKey>('bear')
+  const [pin, setPin] = useState('')
+  const [confirmName, setConfirmName] = useState('')
+  const isOwner = !!fam?.me.isOwner
+
+  async function load() {
+    try {
+      const f = await http.get<FamilyData>('/api/family')
+      setFam(f)
+      const d = await http.get<{ devices: Device[] }>('/api/devices')
+      setDevices(d.devices)
+      if (f.me.isOwner) setInvites((await http.get<{ invites: Invite[] }>('/api/invites')).invites)
+    } catch (e) {
+      app.say(errText(e))
+    }
+  }
+  useEffect(() => {
+    void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /** 시트 안에서 하는 요청: 성공하면 시트를 닫고 다시 불러온다 */
+  async function act(fn: () => Promise<void>, done?: string) {
+    setBusy(true)
+    try {
+      await fn()
+      if (done) ctx.toast(done)
+      await load()
+      return true
+    } catch (e) {
+      app.say(errText(e))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  const open = (k: NonNullable<typeof sheet>) => {
+    if (k === 'child' && fam?.child) {
+      setCName(fam.child.name)
+      setCAvatar(fam.child.avatar)
+    }
+    setLabel(k === 'device' ? '거실 태블릿' : '')
+    setPin('')
+    setConfirmName('')
+    setCreated(null)
+    setSheet(k)
+  }
+  const copy = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url)
+      ctx.toast('링크를 복사했어요')
+    } catch {
+      ctx.toast('복사하지 못했어요. 링크를 길게 눌러 복사해 주세요')
+    }
+  }
+
   const Row = ({ icon, label, onClick, right }: { icon: React.ReactNode; label: string; onClick?: () => void; right?: React.ReactNode }) => (
     <div onClick={onClick} className={cx('flex min-h-14 items-center gap-3 px-4', onClick && 'cursor-pointer hover:bg-gray-50')}>
       <span className="text-gray-600">{icon}</span>
@@ -167,6 +265,8 @@ export function Family({ ctx }: { ctx: PCtx }) {
       {right ?? (onClick && <ChevronRight size={20} className="text-gray-400" />)}
     </div>
   )
+  const child = fam?.child ?? { id: '', name: app.child.name, avatar: app.child.avatar, locked: false }
+
   return (
     <>
       <PHeader title="가족 관리" nav={ctx.nav} />
@@ -174,15 +274,17 @@ export function Family({ ctx }: { ctx: PCtx }) {
         <section>
           <SectionHead title="아이" />
           <Card className="flex items-center gap-3">
-            <Avatar k={app.child.avatar} size={52} />
+            <Avatar k={child.avatar} size={52} />
             <div className="flex-1">
-              <p className="t-strong text-gray-800">{app.child.name}</p>
-              <p className="t-caption text-gray-600">{AVATARS.find((a) => a.key === app.child.avatar)?.name} 아바타 · PIN 설정됨</p>
+              <p className="t-strong text-gray-800">{child.name}</p>
+              <p className="t-caption text-gray-600">
+                {AVATARS.find((a) => a.key === child.avatar)?.name} 아바타 · {child.locked ? 'PIN 잠김' : 'PIN 설정됨'}
+              </p>
             </div>
-            <Btn variant="subtle" size="sm" onClick={() => ctx.toast('아이 정보 수정 시트가 열려요')}>
+            <Btn variant="subtle" size="sm" onClick={() => open('child')}>
               수정
             </Btn>
-            <Btn variant="subtle" size="sm" onClick={() => ctx.toast('PIN 바꾸기 시트가 열려요')}>
+            <Btn variant="subtle" size="sm" onClick={() => open('pin')}>
               PIN 바꾸기
             </Btn>
           </Card>
@@ -191,37 +293,81 @@ export function Family({ ctx }: { ctx: PCtx }) {
         <section>
           <SectionHead title="아이 기기" />
           <Card className="divide-y divide-gray-200 p-0">
-            <Row icon={<Tablet size={22} />} label="거실 태블릿 · 오늘 사용" right={<Btn variant="ghost" size="sm" className="text-gray-600" onClick={() => app.setMode('kid')}>아이 화면 열기</Btn>} />
-            <Row icon={<Laptop size={22} />} label="이 기기를 아이 기기로 연결" onClick={() => ctx.toast('이 기기에서 보호자 로그인이 풀려요')} />
+            {devices.map((d) => (
+              <Row
+                key={d.id}
+                icon={<Tablet size={22} />}
+                label={`${d.label}${d.isCurrent ? ' · 이 기기' : ''}`}
+                right={
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    className="text-gray-600"
+                    onClick={() => {
+                      if (window.confirm(`'${d.label}' 연결을 해제할까요? 이 기기의 아이 화면은 바로 로그아웃돼요.`)) void act(() => http.del(`/api/devices/${d.id}`).then(() => undefined), '연결을 해제했어요')
+                    }}
+                  >
+                    해제
+                  </Btn>
+                }
+              />
+            ))}
+            {devices.length === 0 && <p className="t-caption px-4 py-4 text-gray-600">연결된 아이 기기가 없어요</p>}
+            <Row icon={<Laptop size={22} />} label="이 기기를 아이 기기로 연결" onClick={() => open('device')} />
+            <Row icon={<Tablet size={22} />} label="아이 화면 열기" onClick={app.goKid} />
           </Card>
         </section>
 
         <section>
           <SectionHead title="보호자" />
           <Card className="divide-y divide-gray-200 p-0">
-            {[
-              { n: '엄마 (나)', s: '소유자' },
-              { n: '아빠', s: 'd***@gmail.com' },
-              { n: '할머니', s: 'g***@naver.com' },
-            ].map((g, i) => (
-              <div key={g.n} className="flex min-h-14 items-center gap-3 px-4">
-                <span className="t-strong flex h-9 w-9 items-center justify-center rounded-full bg-sky-50 text-sky-700">{g.n[0]}</span>
+            {(fam?.guardians ?? []).map((g) => (
+              <div key={g.id} className="flex min-h-14 items-center gap-3 px-4">
+                <span className="t-strong flex h-9 w-9 items-center justify-center rounded-full bg-sky-50 text-sky-700">{g.displayName[0]}</span>
                 <div className="flex-1">
-                  <p className="t-body text-gray-800">{g.n}</p>
-                  <p className="t-caption text-gray-600">{g.s}</p>
+                  <p className="t-body text-gray-800">
+                    {g.displayName}
+                    {g.id === fam?.me.id ? ' (나)' : ''}
+                  </p>
+                  <p className="t-caption text-gray-600">{g.isOwner ? '소유자' : g.email}</p>
                 </div>
-                {i > 0 && (
-                  <Btn variant="ghost" size="sm" className="text-gray-600">
+                {isOwner && g.id !== fam?.me.id && (
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    className="text-gray-600"
+                    onClick={() => {
+                      if (window.confirm(`${g.displayName}님을 가족에서 내보낼까요?`)) void act(() => http.del(`/api/family/members/${g.id}`).then(() => undefined), '내보냈어요')
+                    }}
+                  >
                     내보내기
                   </Btn>
                 )}
               </div>
             ))}
-            <button onClick={() => setInvite(true)} className="t-strong flex min-h-14 w-full items-center gap-2 px-4 text-sky-700 hover:bg-sky-50">
-              <Plus size={20} /> 가족 초대하기
-            </button>
+            {isOwner && (
+              <button onClick={() => open('invite')} className="t-strong flex min-h-14 w-full items-center gap-2 px-4 text-sky-700 hover:bg-sky-50">
+                <Plus size={20} /> 가족 초대하기
+              </button>
+            )}
           </Card>
-          <p className="t-caption mt-2 px-1 text-gray-600">기다리는 초대: 이모 (1/20까지)</p>
+          {isOwner && invites.length > 0 && (
+            <ul className="mt-2 space-y-1 px-1">
+              {invites.map((i) => (
+                <li key={i.id} className="t-caption flex items-center gap-2 text-gray-600">
+                  <span className="flex-1">
+                    기다리는 초대: {i.inviteeLabel ?? '이름 없음'} ({mdShort(i.expiresAt.slice(0, 10))}까지)
+                  </span>
+                  <button onClick={() => void copy(i.url)} className="font-semibold text-sky-700">
+                    링크 복사
+                  </button>
+                  <button aria-label="초대 폐기" onClick={() => void act(() => http.del(`/api/invites/${i.id}`).then(() => undefined), '초대를 폐기했어요')} className="text-gray-500">
+                    <Trash2 size={14} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         <section>
@@ -229,42 +375,191 @@ export function Family({ ctx }: { ctx: PCtx }) {
           <Card className="divide-y divide-gray-200 p-0">
             <Row icon={<StarShape size={22} fill="#fff" stroke="#4B5563" strokeWidth={2} />} label="포인트 내역" onClick={() => ctx.nav({ id: 'points' })} />
             <Row icon={<Type size={22} />} label="큰 글씨 모드" right={<Switch on={app.largeText} onChange={app.setLargeText} label="큰 글씨 모드" />} />
-            <Row icon={<Link2 size={22} />} label="과목 관리" onClick={() => ctx.toast('과목 추가·숨기기·순서 바꾸기')} />
-            <Row icon={<LogOut size={22} />} label="로그아웃" onClick={() => app.setParentAuth('login')} />
+            <Row icon={<Link2 size={22} />} label="과목 관리" onClick={() => ctx.toast('과목 관리는 다음 버전에서 열려요')} />
+            <Row icon={<LogOut size={22} />} label="로그아웃" onClick={() => void app.logout()} />
           </Card>
         </section>
-        <button className="t-caption mx-auto block py-2 text-gray-500">가족 삭제</button>
+        {isOwner && (
+          <button onClick={() => open('delete')} className="t-caption mx-auto block py-2 text-gray-500">
+            가족 삭제
+          </button>
+        )}
       </div>
 
+      {/* 가족 초대 */}
       <Sheet
-        open={invite}
-        onClose={() => setInvite(false)}
+        open={sheet === 'invite'}
+        onClose={() => setSheet(null)}
         title="가족 초대"
         footer={
-          <div className="flex gap-2">
+          created ? (
+            <div className="flex gap-2">
+              <Btn variant="secondary" size="lg" className="flex-1" onClick={() => void copy(created.url)}>
+                <Copy size={18} /> 링크 복사
+              </Btn>
+              <Btn
+                size="lg"
+                className="flex-1"
+                onClick={() => {
+                  if (navigator.share) void navigator.share({ title: `${app.familyName} 초대`, url: created.url }).catch(() => {})
+                  else void copy(created.url)
+                }}
+              >
+                <Share2 size={18} /> 공유하기
+              </Btn>
+            </div>
+          ) : (
             <Btn
-              variant="secondary"
               size="lg"
-              className="flex-1"
-              onClick={() => {
-                setInvite(false)
-                ctx.toast('링크를 복사했어요')
+              className="w-full"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  const r = await http.post<{ invite: Invite }>('/api/invites', label.trim() ? { inviteeLabel: label.trim() } : {})
+                  setCreated(r.invite)
+                  await load()
+                } catch (e) {
+                  app.say(errText(e))
+                } finally {
+                  setBusy(false)
+                }
               }}
             >
-              <Copy size={18} /> 링크 복사
+              초대 링크 만들기
             </Btn>
-            <Btn size="lg" className="flex-1" onClick={() => setInvite(false)}>
-              <Share2 size={18} /> 공유하기
-            </Btn>
-          </div>
+          )
         }
       >
-        <Label>부를 이름 (선택)</Label>
-        <input className={inputCls} placeholder="예: 할아버지" />
-        <div className="t-body mt-4 rounded-[12px] bg-gray-50 px-4 py-3 text-gray-800">
-          hw.family/invite/<b>K7Q2-M9</b>
-          <p className="t-caption mt-0.5 text-gray-600">1월 21일까지 쓸 수 있어요</p>
+        {created ? (
+          <div className="t-body rounded-[12px] bg-gray-50 px-4 py-3 break-all text-gray-800">
+            {created.url}
+            <p className="t-caption mt-0.5 text-gray-600">{mdShort(created.expiresAt.slice(0, 10))}까지 쓸 수 있고, 한 번만 쓸 수 있어요</p>
+          </div>
+        ) : (
+          <>
+            <Label>부를 이름 (선택)</Label>
+            <input className={inputCls} placeholder="예: 할아버지" value={label} maxLength={10} onChange={(e) => setLabel(e.target.value)} />
+          </>
+        )}
+      </Sheet>
+
+      {/* 이 기기를 아이 기기로 연결 */}
+      <Sheet
+        open={sheet === 'device'}
+        onClose={() => setSheet(null)}
+        title="아이 기기로 연결"
+        footer={
+          <Btn
+            size="lg"
+            className="w-full"
+            disabled={busy || !label.trim()}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                await http.post('/api/devices', { label: label.trim() })
+                app.goKid()
+              } catch (e) {
+                app.say(errText(e))
+                setBusy(false)
+              }
+            }}
+          >
+            연결하기
+          </Btn>
+        }
+      >
+        <Label>기기 이름</Label>
+        <input className={inputCls} value={label} maxLength={20} onChange={(e) => setLabel(e.target.value)} />
+        <p className="t-caption mt-2 text-gray-600">연결하면 이 기기에서는 보호자 로그인이 풀려요.</p>
+      </Sheet>
+
+      {/* 아이 정보 수정 */}
+      <Sheet
+        open={sheet === 'child'}
+        onClose={() => setSheet(null)}
+        title="아이 정보 수정"
+        footer={
+          <Btn
+            size="lg"
+            className="w-full"
+            disabled={busy || !cName.trim() || !fam?.child}
+            onClick={async () => {
+              if (!fam?.child) return
+              if (await act(() => http.patch(`/api/children/${fam.child!.id}`, { name: cName.trim(), avatar: cAvatar }).then(() => undefined), '저장했어요')) {
+                setSheet(null)
+                app.setChildInfo({ name: cName.trim(), avatar: cAvatar })
+              }
+            }}
+          >
+            저장
+          </Btn>
+        }
+      >
+        <Label>이름 또는 별명</Label>
+        <input className={inputCls} value={cName} maxLength={10} onChange={(e) => setCName(e.target.value)} />
+        <div className="mt-4 grid grid-cols-4 gap-2">
+          {AVATARS.map((a) => (
+            <button key={a.key} onClick={() => setCAvatar(a.key)} aria-pressed={cAvatar === a.key} className={cx('flex flex-col items-center gap-1 rounded-[16px] py-2', cAvatar === a.key ? 'bg-sky-50 ring-2 ring-sky-700' : 'hover:bg-gray-50')}>
+              <Avatar k={a.key} size={48} />
+              <span className="t-caption text-gray-600">{a.name}</span>
+            </button>
+          ))}
         </div>
+      </Sheet>
+
+      {/* PIN 바꾸기 */}
+      <Sheet
+        open={sheet === 'pin'}
+        onClose={() => setSheet(null)}
+        title="PIN 바꾸기"
+        footer={
+          <Btn
+            size="lg"
+            className="w-full"
+            disabled={busy || pin.length !== 4 || !fam?.child}
+            onClick={async () => {
+              if (!fam?.child) return
+              if (await act(() => http.put(`/api/children/${fam.child!.id}/pin`, { pin }).then(() => undefined), 'PIN을 바꿨어요. 잠겨 있었다면 풀렸어요')) setSheet(null)
+            }}
+          >
+            저장
+          </Btn>
+        }
+      >
+        <Label>새 PIN 4자리</Label>
+        <input className={inputCls} inputMode="numeric" pattern="[0-9]*" maxLength={4} type="password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+        <p className="t-caption mt-2 text-gray-600">아이가 로그인할 때 쓰는 숫자예요. 1234처럼 쉬운 번호는 피해 주세요.</p>
+      </Sheet>
+
+      {/* 가족 삭제 */}
+      <Sheet
+        open={sheet === 'delete'}
+        onClose={() => setSheet(null)}
+        title="가족 삭제"
+        footer={
+          <Btn
+            size="lg"
+            className="w-full"
+            disabled={busy || confirmName !== fam?.family.name}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                await http.del('/api/family', { confirmName })
+                await app.logout()
+              } catch (e) {
+                app.say(errText(e))
+                setBusy(false)
+              }
+            }}
+          >
+            모든 기록 삭제
+          </Btn>
+        }
+      >
+        <p className="t-body mb-3 text-gray-800">아이, 숙제, 포인트, 상점 등 가족의 모든 기록이 지워지고 되돌릴 수 없어요.</p>
+        <Label>확인을 위해 가족 이름 &quot;{fam?.family.name}&quot;을 입력해 주세요</Label>
+        <input className={inputCls} value={confirmName} onChange={(e) => setConfirmName(e.target.value)} />
       </Sheet>
     </>
   )
@@ -370,8 +665,9 @@ export function Points({ ctx }: { ctx: PCtx }) {
               size="lg"
               className="flex-1"
               disabled={!reason.trim()}
-              onClick={() => {
-                app.adjustPoints(sign === 'plus' ? amt : -amt, reason.trim(), visible)
+              onClick={async () => {
+                const ok = await app.adjustPoints(sign === 'plus' ? amt : -amt, reason.trim(), visible)
+                if (!ok) return
                 setAdjust(false)
                 setReason('')
                 ctx.toast('포인트를 조정했어요')

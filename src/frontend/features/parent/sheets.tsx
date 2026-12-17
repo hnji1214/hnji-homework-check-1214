@@ -21,11 +21,11 @@ export function CheerSheet({ target, onClose, onSent }: { target: CheerTarget | 
           size="lg"
           className="w-full"
           disabled={!text.trim()}
-          onClick={() => {
+          onClick={async () => {
             if (!target) return
-            addCheer({ homeworkId: target.homeworkId, date: target.date }, text.trim())
+            const ok = await addCheer({ homeworkId: target.homeworkId, date: target.date }, text.trim())
             onClose()
-            onSent()
+            if (ok) onSent()
           }}
         >
           보내기
@@ -71,6 +71,7 @@ export function CheckEditSheet({
   onClose: () => void
   onSave: (note: string) => void
 }) {
+  const childName = useApp().child.name
   const [note, setNote] = useState('')
   useEffect(() => setNote(''), [open])
   const chips = toDone ? ['잘했어!', '엄마가 확인했어'] : ['다시 한번 보자', '틀린 문제만 다시 풀어 보자']
@@ -93,7 +94,7 @@ export function CheckEditSheet({
       <div className={cx('t-body mb-4 rounded-[12px] px-4 py-3', toDone ? 'bg-done-bg text-done-text' : 'bg-gray-100 text-gray-800')}>
         <b className="font-semibold">{title}</b> → {toDone ? '완료' : '아직'}
       </div>
-      <p className="t-strong mb-2 text-gray-800">민지에게 한 줄 남기기 (선택)</p>
+      <p className="t-strong mb-2 text-gray-800">{childName}에게 한 줄 남기기 (선택)</p>
       <div className="mb-3 flex flex-wrap gap-2">
         {chips.map((c) => (
           <Chip key={c} selected={note === c} onClick={() => setNote(c)}>
@@ -109,6 +110,7 @@ export function CheckEditSheet({
 
 /** LYR-010 교환 거절 */
 export function RejectSheet({ open, name, onClose, onReject }: { open: boolean; name: string; onClose: () => void; onReject: (note: string) => void }) {
+  const childName = useApp().child.name
   const [note, setNote] = useState('')
   useEffect(() => setNote(''), [open])
   return (
@@ -125,7 +127,7 @@ export function RejectSheet({ open, name, onClose, onReject }: { open: boolean; 
       <p className="t-body mb-4 text-gray-600">
         <b className="font-semibold text-gray-800">{name}</b> 신청을 거절해요. 별은 그대로 돌아가요.
       </p>
-      <p className="t-strong mb-2 text-gray-800">민지에게 한 줄 (선택)</p>
+      <p className="t-strong mb-2 text-gray-800">{childName}에게 한 줄 (선택)</p>
       <div className="mb-3 flex flex-wrap gap-2">
         {['이번 주말에 하자!', '숙제 다 하고 나서 하자', '다음 주에 같이 하자'].map((c) => (
           <Chip key={c} selected={note === c} onClick={() => setNote(c)}>

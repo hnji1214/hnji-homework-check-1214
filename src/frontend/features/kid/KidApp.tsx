@@ -2,7 +2,6 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Bell, BookOpen, Gift, LogOut, Sun } from 'lucide-react'
 import { useApp } from '../store'
-import { PRAISES } from '../data'
 import { ScaleContext } from '../shared/frame'
 import { Mascot, StarShape, Toast, cx } from '../shared/ui'
 import { Avatar } from '../shared/avatars'
@@ -11,12 +10,12 @@ import KidShop from './KidShop'
 import KidLogin from './KidLogin'
 import { KidBackBar, KidNews, KidRecords, KidWeekly } from './KidMore'
 
-export type KidScreen = 'login' | 'today' | 'shop' | 'records' | 'weekly' | 'news'
+export type KidScreen = 'today' | 'shop' | 'records' | 'weekly' | 'news'
 
 export default function KidApp() {
   const app = useApp()
   const scale = useContext(ScaleContext)
-  const [screen, setScreen] = useState<KidScreen>(() => (app.kidLoggedIn ? "today" : "login"))
+  const [screen, setScreen] = useState<KidScreen>('today')
   const rootRef = useRef<HTMLDivElement>(null)
   const badgeRef = useRef<HTMLButtonElement>(null)
   const mainRef = useRef<HTMLDivElement>(null)
@@ -28,6 +27,17 @@ export default function KidApp() {
   const praiseTimer = useRef<number>(0)
 
   const clearToast = useCallback(() => setToast(null), [])
+
+  // 처음 열릴 때 세션을 확인한다 (아이 세션 -> 프로필 선택 -> 기기 연결 안내)
+  const { initKid } = app
+  useEffect(() => {
+    void initKid()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // 서버 오류 문구(아이용)를 토스트로 보여 준다
+  useEffect(() => {
+    if (app.notice) setToast(app.notice.text)
+  }, [app.notice])
   const go = (s: KidScreen) => {
     setScreen(s)
     mainRef.current?.scrollTo({ top: 0 })
@@ -42,8 +52,9 @@ export default function KidApp() {
   function onCheck(id: string, el: HTMLElement) {
     const h = app.homework.find((x) => x.id === id)
     if (!h) return
-    const res = app.kidToggle(id)
-    if (!res.done) return // 해제는 조용히
+    const checking = !h.done
+    const request = app.kidToggle(id) // 화면은 바로 바뀌고, 결과는 서버 응답으로 맞춘다
+    if (!checking) return // 해제는 조용히
     if (navigator.vibrate) navigator.vibrate(10)
     const root = rootRef.current?.getBoundingClientRect()
     const badge = badgeRef.current?.getBoundingClientRect()
@@ -59,22 +70,19 @@ export default function KidApp() {
         setBumpKey((k) => k + 1)
       }, 650)
     }
-    const p = PRAISES[Math.floor(Math.random() * PRAISES.length)].replace('{n}', String(h.stars))
-    setPraise(p)
-    clearTimeout(praiseTimer.current)
-    praiseTimer.current = window.setTimeout(() => setPraise(null), 1600)
-    if (res.allDone) setTimeout(() => setCelebrate(true), 700)
+    void request.then((res) => {
+      if (!res.done) return // 서버가 받아들이지 않음: 안내는 토스트로 나온다
+      setPraise(res.praise ?? `잘했어! 별 ${h.stars}개 받았어`)
+      clearTimeout(praiseTimer.current)
+      praiseTimer.current = window.setTimeout(() => setPraise(null), 1600)
+      if (res.allDone) setTimeout(() => setCelebrate(true), 700)
+    })
   }
 
-  if (screen === 'login') {
+  if (app.kidAuth !== 'in') {
     return (
       <div className="font-kid h-full">
-        <KidLogin
-          onLogin={() => {
-            app.setKidLoggedIn(true)
-            go('today')
-          }}
-        />
+        <KidLogin />
       </div>
     )
   }
@@ -109,9 +117,10 @@ export default function KidApp() {
           </button>
           <button
             onClick={() => {
-              app.setKidLoggedIn(false)
-              go('login')
-            }} className="kid-label flex min-h-14 items-center gap-1.5 rounded-full px-3 text-gray-600 hover:bg-gray-100">
+              setScreen('today')
+              void app.kidLogout()
+            }}
+            className="kid-label flex min-h-14 items-center gap-1.5 rounded-full px-3 text-gray-600 hover:bg-gray-100">
             <LogOut size={26} /> 나가기
           </button>
         </header>

@@ -3,13 +3,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, Copy, Heart, MoreHorizontal, Plus, Repeat2, X } from 'lucide-react'
 import { useApp } from '../store'
 import {
-  PAST_MONTH,
   SUBJECTS,
   SUBJECT_ORDER,
   TODAY,
   WEEK,
   addDays,
   dayNum,
+  iso,
   longDate,
   md,
   parse,
@@ -64,6 +64,11 @@ export function Calendar({ ctx }: { ctx: PCtx }) {
   const [copyOpen, setCopyOpen] = useState(false)
   const days = WEEK.map((d) => addDays(d, offset * 7))
   const weekItems = app.homework.filter((h) => days.includes(h.date))
+  const { ensureRange } = app
+  useEffect(() => {
+    void ensureRange(days[0], days[6])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offset])
 
   return (
     <>
@@ -192,18 +197,25 @@ function DayDot({ state }: { state: 'all' | 'some' | 'none' | null }) {
 }
 
 function MonthView({ selected, setSelected, ctx }: { selected: string; setSelected: (d: string) => void; ctx: PCtx }) {
-  const { homework } = useApp()
-  const first = '2027-01-01'
-  const lead = (parse(first).getDay() + 6) % 7
-  const cells = [...Array(lead).fill(null), ...Array.from({ length: 31 }, (_, i) => addDays(first, i))]
+  const { homework, ensureRange } = useApp()
+  const [monthOffset, setMonthOffset] = useState(0)
+  const base = parse(TODAY)
+  const firstDate = new Date(base.getFullYear(), base.getMonth() + monthOffset, 1)
+  const first = iso(firstDate)
+  const daysInMonth = new Date(firstDate.getFullYear(), firstDate.getMonth() + 1, 0).getDate()
+  const lead = (firstDate.getDay() + 6) % 7
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => addDays(first, i))]
+  // 달력에 보이는 날짜(최대 42일)의 숙제를 불러온다
+  useEffect(() => {
+    void ensureRange(addDays(first, -lead), addDays(first, daysInMonth - 1))
+    setSelected(monthOffset === 0 ? TODAY : first)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [monthOffset])
   const stateOf = (d: string): 'all' | 'some' | 'none' | null => {
     const items = homework.filter((h) => h.date === d && !h.excluded)
-    if (items.length) {
-      if (d > TODAY) return null
-      const n = items.filter((h) => h.done).length
-      return n === items.length ? 'all' : n > 0 ? 'some' : 'none'
-    }
-    return PAST_MONTH[d] ?? null
+    if (!items.length || d > TODAY) return null
+    const n = items.filter((h) => h.done).length
+    return n === items.length ? 'all' : n > 0 ? 'some' : 'none'
   }
   const list = homework.filter((h) => h.date === selected)
 
@@ -211,11 +223,13 @@ function MonthView({ selected, setSelected, ctx }: { selected: string; setSelect
     <div className="space-y-4 px-4 py-4 pb-28">
       <Card className="px-3 pb-3">
         <div className="mb-2 flex items-center justify-between">
-          <button className="flex h-11 w-11 items-center justify-center rounded-full text-gray-300" disabled aria-label="이전 달">
+          <button className="flex h-11 w-11 items-center justify-center rounded-full text-gray-700 hover:bg-gray-100" onClick={() => setMonthOffset((o) => o - 1)} aria-label="이전 달">
             <ChevronLeft size={22} />
           </button>
-          <span className="t-strong text-gray-800">2027년 1월</span>
-          <button className="flex h-11 w-11 items-center justify-center rounded-full text-gray-300" disabled aria-label="다음 달">
+          <span className="t-strong text-gray-800">
+            {firstDate.getFullYear()}년 {firstDate.getMonth() + 1}월
+          </span>
+          <button className="flex h-11 w-11 items-center justify-center rounded-full text-gray-700 hover:bg-gray-100" onClick={() => setMonthOffset((o) => o + 1)} aria-label="다음 달">
             <ChevronRight size={22} />
           </button>
         </div>
@@ -284,27 +298,19 @@ function MonthView({ selected, setSelected, ctx }: { selected: string; setSelect
 }
 
 /* ---------- LYR-003 지난주 복사 ---------- */
-const TEMPLATE: { subject: SubjectKey; title: string; amount?: string; stars: number; idx: number; repeat?: boolean }[] = [
-  { subject: 'math', title: '수학 익힘', amount: '다음 쪽', stars: 1, idx: 0 },
-  { subject: 'korean', title: '받아쓰기 연습', stars: 1, idx: 0 },
-  { subject: 'reading', title: '책 20쪽 읽기', stars: 2, idx: 0, repeat: true },
-  { subject: 'english', title: '영어 단어 10개', stars: 1, idx: 1 },
-  { subject: 'academy', title: '수학 학원 숙제', stars: 1, idx: 1 },
-  { subject: 'etc', title: '그림일기 쓰기', stars: 1, idx: 2 },
-  { subject: 'reading', title: '책 20쪽 읽기', stars: 2, idx: 2, repeat: true },
-  { subject: 'english', title: '영어 단어 10개', stars: 1, idx: 4 },
-]
-
 function CopySheet({ open, onClose, targetDays, ctx }: { open: boolean; onClose: () => void; targetDays: string[]; ctx: PCtx }) {
-  const { homework, addHomework } = useApp()
+  const { homework, copyWeek, ensureRange } = useApp()
+  const prevStart = addDays(targetDays[0], -7)
+  useEffect(() => {
+    if (open) void ensureRange(prevStart, addDays(prevStart, 6))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, prevStart])
   const source = useMemo(() => {
     const src = targetDays.map((d) => addDays(d, -7))
-    const real = homework.filter((h) => src.includes(h.date))
-    if (real.length)
-      return real.map((h) => ({ subject: h.subject, title: h.title, amount: h.amount, stars: h.stars, idx: src.indexOf(h.date), repeat: h.repeat, excluded: !!h.excluded }))
-    return TEMPLATE.map((t) => ({ ...t, excluded: false }))
+    return homework.filter((h) => src.includes(h.date)).map((h) => ({ id: h.id, subject: h.subject, title: h.title, idx: src.indexOf(h.date), excluded: !!h.excluded }))
   }, [homework, targetDays])
   const [checked, setChecked] = useState<boolean[]>([])
+  const [busy, setBusy] = useState(false)
   useEffect(() => setChecked(source.map((s) => !s.excluded)), [source, open])
   const hasExisting = homework.some((h) => targetDays.includes(h.date))
   const n = checked.filter(Boolean).length
@@ -322,15 +328,14 @@ function CopySheet({ open, onClose, targetDays, ctx }: { open: boolean; onClose:
           <Btn
             size="lg"
             className="flex-[2]"
-            disabled={n === 0}
-            onClick={() => {
-              addHomework(
-                source
-                  .filter((_, i) => checked[i])
-                  .map((s) => ({ subject: s.subject, title: s.title, amount: s.amount, stars: s.stars, repeat: s.repeat, date: targetDays[s.idx] })),
-              )
+            disabled={n === 0 || busy}
+            onClick={async () => {
+              setBusy(true)
+              const made = await copyWeek(prevStart, targetDays[0], source.filter((_, i) => checked[i]).map((s) => s.id))
+              setBusy(false)
+              if (made == null) return
               onClose()
-              ctx.toast(`${n}개의 숙제를 가져왔어요`)
+              ctx.toast(`${made}개의 숙제를 가져왔어요`)
             }}
           >
             {n}개 가져오기
@@ -339,16 +344,17 @@ function CopySheet({ open, onClose, targetDays, ctx }: { open: boolean; onClose:
       }
     >
       <p className="t-caption mb-3 text-gray-600">
-        {md(addDays(targetDays[0], -7))} ~ {dayNum(addDays(targetDays[6], -7))}일 계획을 {md(targetDays[0])} 주로 복사해요.
+        {md(prevStart)} ~ {dayNum(addDays(targetDays[6], -7))}일 계획을 {md(targetDays[0])} 주로 복사해요.
       </p>
       {hasExisting && (
         <div className="t-caption mb-3 flex items-start gap-2 rounded-[12px] bg-warn-bg px-3 py-2.5 text-warn-text">
           <AlertTriangle size={16} className="mt-0.5 shrink-0" /> 이미 숙제가 있어요. 추가로 넣을까요?
         </div>
       )}
+      {source.length === 0 && <p className="t-body py-8 text-center text-gray-600">지난주에 등록한 숙제가 없어요</p>}
       <ul className="divide-y divide-gray-200 rounded-[16px] border border-gray-200">
         {source.map((s, i) => (
-          <li key={i}>
+          <li key={s.id}>
             <label className="flex min-h-14 cursor-pointer items-center gap-3 px-3">
               <input
                 type="checkbox"
@@ -378,7 +384,8 @@ const RECENT = [
 const WD_KEYS = ['월', '화', '수', '목', '금', '토', '일']
 
 export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: string }) {
-  const { addHomework } = useApp()
+  const { addHomework, addSeries } = useApp()
+  const [saving, setSaving] = useState(false)
   const [subject, setSubject] = useState<SubjectKey | null>(null)
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState('')
@@ -399,14 +406,19 @@ export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: stri
   }, [repeat, date, end, wds, maxEnd])
   const valid = !!subject && title.trim().length > 0 && (!repeat || repeatDates.length > 0)
 
-  function save() {
-    if (!valid || !subject) return
+  async function save() {
+    if (!valid || !subject || saving) return
+    setSaving(true)
     const base = { subject, title: title.trim(), amount: amount.trim() || undefined, stars }
     if (repeat) {
-      addHomework(repeatDates.map((d) => ({ ...base, date: d, repeat: true })))
-      ctx.toast(`${repeatDates.length}개의 숙제를 만들었어요`)
+      const made = await addSeries({ ...base, weekdays: wds.map((i) => i + 1), startDate: date, endDate: end })
+      setSaving(false)
+      if (made == null) return
+      ctx.toast(`${made}개의 숙제를 만들었어요`)
     } else {
-      addHomework([{ ...base, date }])
+      const ok = await addHomework([{ ...base, date }])
+      setSaving(false)
+      if (!ok) return
       ctx.toast('숙제를 등록했어요')
     }
     ctx.back()
@@ -419,7 +431,7 @@ export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: stri
           <X size={20} /> 취소
         </Btn>
         <h1 className="t-h2 flex-1 text-center font-bold text-gray-800">숙제 등록</h1>
-        <Btn variant={valid ? 'primary' : 'subtle'} size="sm" disabled={!valid} onClick={save} className="mr-1 disabled:text-gray-500">
+        <Btn variant={valid ? 'primary' : 'subtle'} size="sm" disabled={!valid || saving} onClick={save} className="mr-1 disabled:text-gray-500">
           저장
         </Btn>
       </header>
@@ -551,6 +563,11 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
   const counted = items.filter((h) => !h.excluded)
   const done = counted.filter((h) => h.done).length
   const cheers = app.dayCheers.filter((c) => c.date === date)
+  const { ensureRange } = app
+  useEffect(() => {
+    void ensureRange(addDays(date, -3), addDays(date, 3))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date])
 
   return (
     <>
@@ -606,7 +623,7 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
                   {h.excluded
                     ? `제외 · ${h.excluded}`
                     : h.done
-                      ? `${h.doneBy} ${h.doneAt} ${h.doneBy === '민지' ? '체크' : '완료로 바꿈'}`
+                      ? `${h.doneBy} ${h.doneAt} ${h.doneBy === app.child.name ? '체크' : '완료로 바꿈'}`
                       : '아직'}
                 </p>
                 {h.note && <p className="t-caption mt-1.5 rounded-[8px] bg-sky-50 px-2.5 py-1.5 text-gray-800">{h.note.from}: "{h.note.text}"</p>}
@@ -665,20 +682,23 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
         title={edit?.h.title ?? ''}
         toDone={!!edit?.toDone}
         onClose={() => setEdit(null)}
-        onSave={(note) => {
+        onSave={async (note) => {
           if (!edit) return
-          app.parentSetCheck(edit.h.id, edit.toDone, note)
+          const cur = edit
           setEdit(null)
-          ctx.toast(edit.toDone ? '완료로 바꿨어요' : '아직으로 바꿨어요. 받은 포인트는 회수돼요')
+          await app.parentSetCheck(cur.h.id, cur.toDone, note)
+          ctx.toast(cur.toDone ? '완료로 바꿨어요' : '아직으로 바꿨어요. 받은 포인트는 회수돼요')
         }}
       />
 
       <ExcludeSheet
         h={exclude}
         onClose={() => setExclude(null)}
-        onSave={(reason) => {
-          if (exclude) app.excludeHomework(exclude.id, reason)
+        onSave={async (reason) => {
+          const cur = exclude
           setExclude(null)
+          if (!cur) return
+          await app.excludeHomework(cur.id, reason || '제외')
           ctx.toast('제외했어요. 완수율 계산에서 빠져요')
         }}
       />

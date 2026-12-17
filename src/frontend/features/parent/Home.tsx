@@ -18,12 +18,12 @@ export default function Home({ ctx }: { ctx: PCtx }) {
   const doneN = todays.filter((h) => h.done).length
   const requests = app.exchanges.filter((e) => e.status === 'requested' && !later.includes(e.id))
   const rejectEx = app.exchanges.find((e) => e.id === reject)
-  const rejectName = app.rewards.find((r) => r.id === rejectEx?.rewardId)?.name ?? ''
+  const rejectName = app.allRewards.find((r) => r.id === rejectEx?.rewardId)?.name ?? ''
 
-  function approve(id: string, now: boolean) {
-    const r = app.approveExchange(id, now)
+  async function approve(id: string, now: boolean) {
+    const r = await app.approveExchange(id, now)
     if (r === 'NOT_ENOUGH') setErrors((e) => ({ ...e, [id]: true }))
-    else ctx.toast(now ? '바로 줬어요. 완료 목록으로 옮겼어요' : '승인했어요. 줄 것 목록에 담았어요')
+    else if (r === 'ok') ctx.toast(now ? '바로 줬어요. 완료 목록으로 옮겼어요' : '승인했어요. 줄 것 목록에 담았어요')
   }
 
   return (
@@ -37,11 +37,11 @@ export default function Home({ ctx }: { ctx: PCtx }) {
           </p>
         </div>
 
-        {banner && (
+        {banner && app.recentBonus?.unseen && app.recentBonus.result === 'ACHIEVED' && (
           <div className="flex items-start gap-2.5 rounded-[12px] bg-sky-50 px-4 py-3">
             <Info size={20} className="mt-0.5 shrink-0 text-sky-700" />
             <button onClick={() => ctx.nav({ id: 'rewards', tab: 'bonus' })} className="t-body flex-1 text-left text-gray-800">
-              지난주 보너스 달성! <b className="font-semibold">10포인트</b>가 지급됐어요
+              지난 기간 보너스 달성! <b className="font-semibold">{app.recentBonus.bonusPoints}포인트</b>가 지급됐어요
             </button>
             <button onClick={() => setBanner(false)} aria-label="닫기" className="-m-2 flex h-11 w-11 items-center justify-center text-gray-600">
               <X size={18} />
@@ -50,7 +50,7 @@ export default function Home({ ctx }: { ctx: PCtx }) {
         )}
 
         {requests.map((e) => {
-          const r = app.rewards.find((x) => x.id === e.rewardId)
+          const r = app.allRewards.find((x) => x.id === e.rewardId)
           if (!r) return null
           return (
             <div key={e.id} className="rounded-[16px] border-l-4 border-star-500 bg-star-100 p-4">
@@ -164,10 +164,12 @@ export default function Home({ ctx }: { ctx: PCtx }) {
         open={!!reject}
         name={rejectName}
         onClose={() => setReject(null)}
-        onReject={(note) => {
-          if (reject) app.rejectExchange(reject, note)
+        onReject={async (note) => {
+          const id = reject
           setReject(null)
-          ctx.toast('거절했어요. 민지에게 알려 줄게요')
+          if (!id) return
+          await app.rejectExchange(id, note)
+          ctx.toast(`거절했어요. ${app.child.name}에게 알려 줄게요`)
         }}
       />
     </>

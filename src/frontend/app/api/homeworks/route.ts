@@ -50,7 +50,7 @@ export const GET = api('guardian', async (c) => {
       done: list.filter((r) => r.status === 'DONE').length,
       excluded: list.filter((r) => r.status === 'EXCLUDED').length,
       homeworks: list.map(serializeHomework),
-      cheers: cheers.filter((x) => x.day === date).map((x) => ({ id: x.id, message: x.message, author: { name: x.authorName } })),
+      cheers: cheers.filter((x) => x.day === date).map((x) => ({ id: x.id, message: x.message, homeworkId: x.homeworkId ?? null, author: { name: x.authorName } })),
     }
   })
   return ok({ from, to, days, judgedPeriods: judged.map((p) => ({ id: p.id, start: p.periodStart, end: p.periodEnd })) })

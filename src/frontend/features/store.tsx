@@ -1,234 +1,732 @@
 "use client"
-import { createContext, useContext, useState, type ReactNode } from 'react'
+// 앱 상태 저장소: 화면은 이전과 같은 모양(useApp)으로 쓰고, 데이터는 서버 API에서 가져온다.
+// 변경 동작은 API를 호출한 뒤 필요한 부분만 다시 불러온다. 오류는 notice 로 모아 화면 토스트에 보여 준다.
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ApiError, errText, http } from '@/lib/client/api'
 import type { AvatarKey } from './shared/avatars'
 import {
-  SEED_HOMEWORK,
-  SEED_REWARDS,
-  SEED_EXCHANGES,
-  SEED_LEDGER,
-  SEED_BALANCE,
-  SEED_NOTIS,
-  SEED_NEWS,
-  SEED_DAY_CHEERS,
+  REWARD_ICONS,
   TODAY,
   WEEK,
-  josa,
+  isoDate,
+  isoHm,
+  mdHm,
   mdShort,
-  nowTime,
-  type Homework,
-  type Reward,
+  subjectKeyOf,
+  type DayCheer,
   type Exchange,
+  type Homework,
   type Ledger,
   type LedgerType,
-  type Noti,
   type News,
-  type DayCheer,
+  type NewsKind,
+  type Noti,
+  type Reward,
+  type RewardIconKey,
+  type SubjectKey,
 } from './data'
 
-export type Mode = 'parent' | 'kid'
-export type ParentAuth = 'login' | 'signup' | 'reset' | 'invite' | 'onboarding' | 'in'
+export type ParentAuth = 'boot' | 'login' | 'signup' | 'reset' | 'invite' | 'onboarding' | 'in'
+export type KidAuth = 'boot' | 'nodevice' | 'login' | 'in'
 export type BonusRule = { enabled: boolean; period: 'week' | 'month'; criterion: 'rate' | 'count'; percent: number; points: number }
+export type KidProfile = { id: string; name: string; avatar: AvatarKey; locked: boolean; lockedUntil: string | null }
+export type KidHistory = { id: string; date: string; text: string; stars: number }
 
-let uid = 100
-const nextId = (p: string) => `${p}${++uid}`
+/* ---------- API 응답 모양 (필요한 필드만) ---------- */
+type ApiSubject = { id: string; name: string; icon: string; color: string }
+type ApiHw = {
+  id: string
+  subject: ApiSubject
+  title: string
+  amount: string | null
+  dueDate: string
+  points: number
+  status: 'TODO' | 'DONE' | 'EXCLUDED'
+  seriesId: string | null
+  excludeReason: string | null
+  checkedBy: { type: string; name: string } | null
+  checkedAt: string | null
+}
+type ApiPoints = { balance: number; reserved: number; available: number; debt?: number }
+type ApiBonus = {
+  enabled: boolean
+  period?: { id: string; start: string; end: string }
+  criteria?: { type: 'RATE' | 'COUNT'; value: number }
+  bonusPoints?: number
+  total?: number
+  done?: number
+  excluded?: number
+  rate?: number | null
+  remainingToGoal?: number
+  achievable?: boolean
+}
+type ApiEx = {
+  id: string
+  reward: { id: string; name: string; emoji: string }
+  cost: number
+  status: string
+  requestedAt: string
+  processedBy: { name: string | null } | null
+  processedAt: string | null
+  messageToChild: string | null
+}
+type ApiReward = { id: string; name: string; cost: number; emoji: string; description: string | null; soldOut: boolean }
+type ApiLedger = { id: string; type: string; requested: number; balanceAfter: number; reason: string; actor: { name: string | null }; createdAt: string }
+type ApiNoti = { id: string; type: string; text: string; read: boolean; createdAt: string }
+type ApiRule = { enabled: boolean; periodType: string; criteriaType: string; criteriaValue: number; bonusPoints: number }
+
+/* ---------- 변환 ---------- */
+const toHw = (h: ApiHw): Homework => ({
+  id: h.id,
+  subject: subjectKeyOf(h.subject),
+  title: h.title,
+  amount: h.amount || undefined,
+  stars: h.points,
+  date: h.dueDate,
+  done: h.status === 'DONE',
+  doneBy: h.status === 'DONE' ? (h.checkedBy?.name ?? undefined) : undefined,
+  doneAt: h.status === 'DONE' && h.checkedAt ? isoHm(h.checkedAt) : undefined,
+  excluded: h.status === 'EXCLUDED' ? h.excludeReason || '제외' : undefined,
+  repeat: !!h.seriesId,
+})
+
+const iconOf = (emoji: string): RewardIconKey => (emoji in REWARD_ICONS ? (emoji as RewardIconKey) : 'game')
+const toReward = (r: ApiReward): Reward => ({ id: r.id, name: r.name, stars: r.cost, icon: iconOf(r.emoji), soldOut: r.soldOut || undefined, desc: r.description || undefined })
+
+const EX_STATUS: Record<string, Exchange['status'] | undefined> = {
+  REQUESTED: 'requested',
+  APPROVED: 'approved',
+  DELIVERED: 'delivered',
+  REJECTED: 'rejected',
+  CANCELED_REFUNDED: 'rejected',
+  CANCELED_BY_CHILD: undefined,
+}
+function toEx(e: ApiEx): Exchange | null {
+  const status = EX_STATUS[e.status]
+  if (!status) return null
+  return {
+    id: e.id,
+    rewardId: e.reward.id,
+    stars: e.cost,
+    status,
+    requestedAt: mdHm(e.requestedAt),
+    handledBy: e.processedBy?.name ?? undefined,
+    handledAt: e.processedAt ? mdShort(isoDate(e.processedAt)) : undefined,
+    note: e.status === 'CANCELED_REFUNDED' ? e.messageToChild || '교환이 취소됐어요' : e.messageToChild || undefined,
+  }
+}
+
+const LEDGER_SIGN: Record<string, number> = { HW_EARN: 1, HW_REVOKE: -1, BONUS: 1, BONUS_REVOKE: -1, EXCHANGE: -1, EXCHANGE_REFUND: 1, ADJUST_PLUS: 1, ADJUST_MINUS: -1 }
+const LEDGER_TYPE: Record<string, LedgerType> = {
+  HW_EARN: 'earn',
+  HW_REVOKE: 'revoke',
+  BONUS: 'bonus',
+  BONUS_REVOKE: 'revoke',
+  EXCHANGE: 'spend',
+  EXCHANGE_REFUND: 'adjust',
+  ADJUST_PLUS: 'adjust',
+  ADJUST_MINUS: 'revoke',
+}
+const toLedger = (l: ApiLedger): Ledger => ({
+  id: l.id,
+  date: isoDate(l.createdAt),
+  type: LEDGER_TYPE[l.type] ?? 'adjust',
+  label: l.reason,
+  delta: (LEDGER_SIGN[l.type] ?? 1) * l.requested,
+  after: l.balanceAfter,
+  by: l.actor?.name ?? undefined,
+  kidVisible: ['HW_EARN', 'BONUS', 'EXCHANGE', 'EXCHANGE_REFUND', 'ADJUST_PLUS'].includes(l.type),
+})
+
+const NOTI_TO: Record<string, Noti['to']> = {
+  EXCHANGE_REQUESTED: 'exchange',
+  EXCHANGE_CANCELED_BY_CHILD: 'exchange',
+  BONUS_RESULT: 'bonus',
+  GUARDIAN_JOINED: 'family',
+  PIN_LOCKED: 'family',
+}
+const toNoti = (n: ApiNoti): Noti => ({ id: n.id, text: n.text, time: mdHm(n.createdAt), unread: !n.read, to: NOTI_TO[n.type] ?? 'checks' })
+const NEWS_KIND: Record<string, NewsKind> = { CHECK_CHANGED: 'pencil', CHEER: 'heart', POINTS_GIFT: 'star', BONUS_RESULT: 'star' }
+const toNews = (n: ApiNoti): News => ({ id: n.id, kind: NEWS_KIND[n.type] ?? 'gift', text: n.text, unread: !n.read })
+
+const toRule = (r: ApiRule | null | undefined): BonusRule =>
+  r
+    ? { enabled: r.enabled, period: r.periodType === 'MONTHLY' ? 'month' : 'week', criterion: r.criteriaType === 'COUNT' ? 'count' : 'rate', percent: r.criteriaValue, points: r.bonusPoints }
+    : { enabled: false, period: 'week', criterion: 'rate', percent: 80, points: 10 }
+
+type Week = { total: number; done: number; excluded: number; target: number; remaining: number; rate: number }
+const weekFromBonus = (b: ApiBonus): Week => {
+  const counted = (b.total ?? 0) - (b.excluded ?? 0)
+  const target = b.criteria?.type === 'COUNT' ? b.criteria.value : Math.ceil((counted * (b.criteria?.value ?? 0)) / 100)
+  return { total: counted, done: b.done ?? 0, excluded: b.excluded ?? 0, target, remaining: b.remainingToGoal ?? 0, rate: Math.round(b.rate ?? 0) }
+}
+
+export type ApiResult = ApiError | null
+export type KidWeekDay = { date: string; state: 'full' | 'half' | 'empty' }
 
 function useAppState() {
-  const [mode, setMode] = useState<Mode>('parent')
-  const [homework, setHomework] = useState<Homework[]>(SEED_HOMEWORK)
-  const [rewards, setRewards] = useState<Reward[]>(SEED_REWARDS)
-  const [exchanges, setExchanges] = useState<Exchange[]>(SEED_EXCHANGES)
-  const [balance, setBalance] = useState(SEED_BALANCE)
-  const [ledger, setLedger] = useState<Ledger[]>(SEED_LEDGER)
-  const [notis, setNotis] = useState<Noti[]>(SEED_NOTIS)
-  const [news, setNews] = useState<News[]>(SEED_NEWS)
-  const [dayCheers, setDayCheers] = useState<DayCheer[]>(SEED_DAY_CHEERS)
-  const [bonus, setBonus] = useState<BonusRule>({ enabled: true, period: 'week', criterion: 'rate', percent: 80, points: 10 })
   const [largeText, setLargeText] = useState(false)
-  const [parentAuth, setParentAuth] = useState<ParentAuth>('login')
-  const [kidLoggedIn, setKidLoggedIn] = useState(false)
-  const [child, setChild] = useState<{ name: string; avatar: AvatarKey }>({ name: '민지', avatar: 'bear' })
-  const [familyName, setFamilyName] = useState('우리집')
-  const [kidPin, setKidPin] = useState('1004')
+  const [parentAuth, setParentAuth] = useState<ParentAuth>('boot')
+  const [kidAuth, setKidAuth] = useState<KidAuth>('boot')
+  const [profiles, setProfiles] = useState<KidProfile[]>([])
+  const [guardian, setGuardian] = useState<{ id: string; displayName: string; isOwner: boolean } | null>(null)
+  const [familyName, setFamilyName] = useState('')
+  const [inviteCode, setInviteCode] = useState<string | null>(null)
+  const [child, setChild] = useState<{ id?: string; name: string; avatar: AvatarKey }>({ name: '', avatar: 'bear' })
 
-  const reserved = exchanges.filter((e) => e.status === 'requested').reduce((s, e) => s + e.stars, 0)
-  const available = balance - reserved
+  const [homework, setHomework] = useState<Homework[]>([])
+  const [dayCheers, setDayCheers] = useState<DayCheer[]>([])
+  const [rewards, setRewards] = useState<Reward[]>([])
+  const [rewardSeen, setRewardSeen] = useState<Reward[]>([])
+  const [exchanges, setExchanges] = useState<Exchange[]>([])
+  const [balance, setBalance] = useState(0)
+  const [reserved, setReserved] = useState(0)
+  const [debt, setDebt] = useState(0)
+  const [ledger, setLedger] = useState<Ledger[]>([])
+  const [notis, setNotis] = useState<Noti[]>([])
+  const [news, setNews] = useState<News[]>([])
+  const [bonus, setBonusRule] = useState<BonusRule>(toRule(null))
+  const [bonusProg, setBonusProg] = useState<ApiBonus | null>(null)
+  const [streak, setStreak] = useState(0)
+  const [recentBonus, setRecentBonus] = useState<{ result: string; bonusPoints: number; unseen: boolean } | null>(null)
+  const [kidWeek, setKidWeek] = useState<KidWeekDay[]>([])
+  const [kidHistory, setKidHistory] = useState<KidHistory[]>([])
+  const [notice, setNotice] = useState<{ text: string; seq: number } | null>(null)
 
-  const weekItems = homework.filter((h) => WEEK.includes(h.date))
-  const counted = weekItems.filter((h) => !h.excluded)
-  const weekDone = counted.filter((h) => h.done).length
-  const weekTotal = counted.length
-  const weekTarget = Math.ceil((weekTotal * bonus.percent) / 100)
-  const week = {
-    total: weekTotal,
-    done: weekDone,
-    excluded: weekItems.length - weekTotal,
-    target: weekTarget,
-    remaining: Math.max(0, weekTarget - weekDone),
-    rate: weekTotal ? Math.round((weekDone / weekTotal) * 100) : 0,
+  const subjectIds = useRef<Partial<Record<SubjectKey, string>>>({})
+  const ranges = useRef<[string, string][]>([])
+  const noticeSeq = useRef(0)
+
+  const available = Math.max(balance - reserved, 0)
+  const clearNotice = useCallback(() => setNotice(null), [])
+  const say = (text: string) => setNotice({ text, seq: ++noticeSeq.current })
+
+  /** 오류를 문구로 알리고, 세션이 끝났으면 로그인 화면으로 보낸다 */
+  function fail(e: unknown, kid = false) {
+    if (e instanceof ApiError && e.status === 401 && e.code === 'UNAUTHORIZED') {
+      if (kid) setKidAuth('login')
+      else setParentAuth('login')
+    }
+    say(errText(e, kid))
+  }
+  const setPoints = (p: ApiPoints) => {
+    setBalance(p.balance)
+    setReserved(p.reserved)
+    setDebt(p.debt ?? 0)
   }
 
-  const today = homework.filter((h) => h.date === TODAY && !h.excluded)
-  const streak = 5 + (today.length > 0 && today.every((h) => h.done) ? 1 : 0)
+  /* ===== 공통: 주간 요약(week) ===== */
+  const week: Week = useMemo(() => {
+    if (bonusProg?.enabled) return weekFromBonus(bonusProg)
+    const items = homework.filter((h) => WEEK.includes(h.date))
+    const counted = items.filter((h) => !h.excluded)
+    const done = counted.filter((h) => h.done).length
+    const target = Math.ceil((counted.length * bonus.percent) / 100)
+    return {
+      total: counted.length,
+      done,
+      excluded: items.length - counted.length,
+      target,
+      remaining: Math.max(0, target - done),
+      rate: counted.length ? Math.round((done / counted.length) * 100) : 0,
+    }
+  }, [bonusProg, homework, bonus.percent])
 
-  function addLedger(type: LedgerType, label: string, delta: number, by: string | undefined, kidVisible: boolean) {
-    const after = balance + delta
-    setBalance(after)
-    setLedger((l) => [{ id: nextId('l'), date: TODAY, type, label, delta, after, by, kidVisible }, ...l])
+  /* ===== 보호자: 불러오기 ===== */
+  const fetchRange = useCallback(async (from: string, to: string) => {
+    const d = await http.get<{
+      days: { date: string; homeworks: ApiHw[]; cheers: { id: string; message: string; homeworkId: string | null; author: { name: string } }[] }[]
+    }>(`/api/homeworks?from=${from}&to=${to}`)
+    const hws: Homework[] = []
+    const dc: DayCheer[] = []
+    for (const day of d.days) {
+      const own = new Map<string, { from: string; text: string }>()
+      for (const c of day.cheers) {
+        if (c.homeworkId) own.set(c.homeworkId, { from: c.author.name, text: c.message })
+        else dc.push({ id: c.id, date: day.date, from: c.author.name, text: c.message })
+      }
+      for (const h of day.homeworks) hws.push({ ...toHw(h), cheer: own.get(h.id) })
+    }
+    const byDate = (a: { date: string }, b: { date: string }) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
+    setHomework((p) => [...p.filter((h) => h.date < from || h.date > to), ...hws].sort(byDate))
+    setDayCheers((p) => [...p.filter((c) => c.date < from || c.date > to), ...dc].sort(byDate))
+  }, [])
+
+  /** 이 기간의 숙제를 (아직 없으면) 불러온다. 한 번에 최대 42일 */
+  const ensureRange = useCallback(
+    async (from: string, to: string) => {
+      if (ranges.current.some(([a, b]) => a <= from && b >= to)) return
+      ranges.current.push([from, to])
+      try {
+        await fetchRange(from, to)
+      } catch (e) {
+        ranges.current = ranges.current.filter(([a, b]) => !(a === from && b === to))
+        fail(e)
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fetchRange],
+  )
+
+  const refreshHomework = useCallback(async () => {
+    await Promise.all(ranges.current.map(([a, b]) => fetchRange(a, b)))
+  }, [fetchRange])
+
+  const loadHome = useCallback(async () => {
+    const h = await http.get<{ points: ApiPoints; bonus: ApiBonus; recentJudgement: { result: string; bonusPoints: number; unseen: boolean } | null }>('/api/parent/home')
+    setPoints(h.points)
+    setBonusProg(h.bonus)
+    setRecentBonus(h.recentJudgement)
+  }, [])
+  const loadRewards = useCallback(async () => {
+    const r = await http.get<{ rewards: ApiReward[] }>('/api/rewards')
+    setRewards(r.rewards.map(toReward))
+  }, [])
+  const loadExchanges = useCallback(async () => {
+    const r = await http.get<{ items: ApiEx[] }>('/api/exchanges?status=REQUESTED,APPROVED,DELIVERED,REJECTED,CANCELED_REFUNDED&limit=50')
+    setExchanges(r.items.map(toEx).filter((x): x is Exchange => !!x))
+    setRewardSeen(r.items.map((e) => ({ id: e.reward.id, name: e.reward.name, stars: e.cost, icon: iconOf(e.reward.emoji), soldOut: true })))
+  }, [])
+  const loadLedger = useCallback(async () => {
+    const r = await http.get<{ items: ApiLedger[] }>('/api/points/ledger?limit=50')
+    setLedger(r.items.map(toLedger))
+  }, [])
+  const loadNotis = useCallback(async () => {
+    const r = await http.get<{ items: ApiNoti[] }>('/api/notifications?limit=30')
+    setNotis(r.items.map(toNoti))
+  }, [])
+  const loadRule = useCallback(async () => {
+    const r = await http.get<{ current: ApiRule | null }>('/api/bonus-rule')
+    setBonusRule(toRule(r.current))
+  }, [])
+
+  async function loadParent() {
+    // 오늘 기준 3주 전 월요일부터 6주(42일)를 먼저 불러온다
+    const start = shift(WEEK[0], -21)
+    ranges.current = [[start, shift(start, 41)]]
+    const [fam, subs] = await Promise.all([
+      http.get<{ child: { id: string; name: string; avatar: AvatarKey } | null }>('/api/family'),
+      http.get<{ subjects: ApiSubject[] }>('/api/subjects'),
+      loadHome(),
+      fetchRange(ranges.current[0][0], ranges.current[0][1]),
+      loadRewards(),
+      loadExchanges(),
+      loadLedger(),
+      loadNotis(),
+      loadRule(),
+    ]).then((r) => [r[0], r[1]] as const)
+    if (fam.child) setChild({ id: fam.child.id, name: fam.child.name, avatar: fam.child.avatar })
+    const map: Partial<Record<SubjectKey, string>> = {}
+    for (const s of subs.subjects) {
+      const k = subjectKeyOf(s)
+      if (!map[k]) map[k] = s.id
+    }
+    subjectIds.current = map
   }
-  const pushNews = (n: Omit<News, 'id' | 'unread'>) => setNews((l) => [{ ...n, id: nextId('k'), unread: true }, ...l])
-  const pushNoti = (n: Omit<Noti, 'id' | 'unread' | 'time'>) =>
-    setNotis((l) => [{ ...n, id: nextId('n'), unread: true, time: `${mdShort(TODAY)} ${nowTime()}` }, ...l])
 
-  /** 아이 체크 (API-041). 체크 후 오늘 모두 완료 여부 반환 */
-  function kidToggle(id: string) {
+  /** 보호자 화면 진입 시 한 번: 세션 확인 후 분기 */
+  const initParent = useCallback(async () => {
+    try {
+      const me = await http.get<{
+        role: string
+        guardian: { id: string; displayName: string; isOwner: boolean } | null
+        family: { name: string; hasChild: boolean }
+      }>('/api/auth/me')
+      if (me.role !== 'GUARDIAN' || !me.guardian) return setParentAuth('login')
+      setGuardian(me.guardian)
+      setFamilyName(me.family.name)
+      if (!me.family.hasChild) return setParentAuth('onboarding')
+      await loadParent()
+      setParentAuth('in')
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setParentAuth('login')
+      else {
+        setParentAuth('login')
+        fail(e)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /** 로그인/가입/초대 수락 뒤 공통: next 경로에 따라 화면을 정한다 */
+  async function enterParent(d: { guardian: { id: string; displayName: string; isOwner: boolean }; family: { name: string }; next: string }) {
+    setGuardian(d.guardian)
+    setFamilyName(d.family.name)
+    if (d.next.startsWith('/onboarding')) return setParentAuth('onboarding')
+    await loadParent()
+    setParentAuth('in')
+  }
+
+  /* ===== 보호자: 인증 ===== */
+  type AuthData = { guardian: { id: string; displayName: string; isOwner: boolean }; family: { name: string }; next: string }
+  async function authCall(url: string, body: unknown): Promise<ApiResult> {
+    try {
+      const d = await http.post<AuthData>(url, body)
+      if (d.next.startsWith('/login')) return new ApiError(403, 'FORBIDDEN', '소속된 가족이 없어요. 초대 링크로 합류해 주세요.')
+      await enterParent(d)
+      return null
+    } catch (e) {
+      return e instanceof ApiError ? e : new ApiError(0, 'NETWORK', errText(e))
+    }
+  }
+  const login = (email: string, password: string) => authCall('/api/auth/login', { email, password })
+  const signup = (v: { email: string; password: string; displayName: string; familyName: string }) => authCall('/api/auth/signup', v)
+  const acceptInvite = (code: string, v: { mode: 'LOGIN' | 'SIGNUP'; email: string; password: string; displayName?: string }) =>
+    authCall(`/api/invites/${encodeURIComponent(code)}/accept`, v)
+
+  async function logout() {
+    try {
+      await http.post('/api/auth/logout')
+    } catch {
+      /* 세션이 없어도 로그아웃 처리 */
+    }
+    setHomework([])
+    setExchanges([])
+    setLedger([])
+    setParentAuth('login')
+  }
+
+  /** 온보딩 마지막: 아이 프로필 생성 → 보너스 설정 → (선택) 기기 연결 */
+  async function finishOnboarding(v: { name: string; avatar: AvatarKey; pin: string; bonus: BonusRule; deviceLabel: string | null }): Promise<ApiResult> {
+    try {
+      await http.post('/api/children', { name: v.name, avatar: v.avatar, pin: v.pin })
+      await http.put('/api/bonus-rule', ruleBody(v.bonus))
+      if (v.deviceLabel) {
+        await http.post('/api/devices', { label: v.deviceLabel })
+        window.location.assign('/kid')
+        return null
+      }
+      await loadParent()
+      setParentAuth('in')
+      return null
+    } catch (e) {
+      return e instanceof ApiError ? e : new ApiError(0, 'NETWORK', errText(e))
+    }
+  }
+
+  /* ===== 보호자: 숙제 ===== */
+  async function parentSetCheck(id: string, done: boolean, noteText: string) {
+    try {
+      await http.put(`/api/homeworks/${id}/check`, { done, ...(noteText ? { messageToChild: noteText.slice(0, 50) } : {}) })
+      await Promise.all([refreshHomework(), loadHome(), loadLedger()])
+    } catch (e) {
+      fail(e)
+    }
+  }
+  async function excludeHomework(id: string, reason: string | undefined) {
+    try {
+      if (reason === undefined) await http.del(`/api/homeworks/${id}/exclude`)
+      else await http.post(`/api/homeworks/${id}/exclude`, { reason: reason.slice(0, 20) })
+      await Promise.all([refreshHomework(), loadHome(), loadLedger()])
+    } catch (e) {
+      fail(e)
+    }
+  }
+  /** 숙제 한 건 등록 */
+  async function addHomework(items: Omit<Homework, 'id' | 'done'>[]): Promise<boolean> {
+    try {
+      for (const i of items) {
+        const subjectId = subjectIds.current[i.subject]
+        if (!subjectId) throw new ApiError(400, 'VALIDATION_ERROR', '과목을 찾을 수 없어요. 다시 시도해 주세요.')
+        await http.post('/api/homeworks', { subjectId, title: i.title, amount: i.amount ?? '', dueDate: i.date, points: i.stars })
+      }
+      await Promise.all([refreshHomework(), loadHome()])
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
+  /** 반복 숙제 등록 (요일 1=월 ~ 7=일) */
+  async function addSeries(v: { subject: SubjectKey; title: string; amount?: string; stars: number; weekdays: number[]; startDate: string; endDate: string }): Promise<number | null> {
+    try {
+      const subjectId = subjectIds.current[v.subject]
+      if (!subjectId) throw new ApiError(400, 'VALIDATION_ERROR', '과목을 찾을 수 없어요. 다시 시도해 주세요.')
+      const r = await http.post<{ createdCount: number }>('/api/homework-series', {
+        subjectId, title: v.title, amount: v.amount ?? '', points: v.stars, weekdays: v.weekdays, startDate: v.startDate, endDate: v.endDate,
+      })
+      await Promise.all([refreshHomework(), loadHome()])
+      return r.createdCount
+    } catch (e) {
+      fail(e)
+      return null
+    }
+  }
+  /** 주 계획 복사. 원본 숙제 ID 목록을 대상 주로 옮긴다 */
+  async function copyWeek(sourceWeekStart: string, targetWeekStart: string, homeworkIds: string[]): Promise<number | null> {
+    try {
+      const r = await http.post<{ createdCount: number }>('/api/homeworks/copy-week', { sourceWeekStart, targetWeekStart, dryRun: false, homeworkIds })
+      await Promise.all([refreshHomework(), loadHome()])
+      return r.createdCount
+    } catch (e) {
+      fail(e)
+      return null
+    }
+  }
+  async function addCheer(target: { homeworkId?: string; date: string }, text: string): Promise<boolean> {
+    try {
+      await http.post('/api/cheers', target.homeworkId ? { targetType: 'HOMEWORK', homeworkId: target.homeworkId, message: text } : { targetType: 'DAY', date: target.date, message: text })
+      await refreshHomework()
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
+
+  /* ===== 보호자: 교환·상품 ===== */
+  const afterExchange = () => Promise.all([loadExchanges(), loadHome(), loadLedger(), loadNotis()])
+  async function approveExchange(id: string, deliverNow: boolean): Promise<'ok' | 'NOT_ENOUGH' | 'ERROR'> {
+    try {
+      await http.post(`/api/exchanges/${id}/approve`, { deliverNow })
+      await afterExchange()
+      return 'ok'
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'NOT_ENOUGH_POINTS') return 'NOT_ENOUGH'
+      fail(e)
+      if (e instanceof ApiError && (e.code === 'ALREADY_PROCESSED' || e.code === 'INVALID_STATE')) await afterExchange().catch(() => {})
+      return 'ERROR'
+    }
+  }
+  async function rejectExchange(id: string, note: string) {
+    try {
+      await http.post(`/api/exchanges/${id}/reject`, note ? { messageToChild: note.slice(0, 50) } : {})
+      await afterExchange()
+    } catch (e) {
+      fail(e)
+    }
+  }
+  async function deliverExchange(id: string) {
+    try {
+      await http.post(`/api/exchanges/${id}/deliver`)
+      await afterExchange()
+    } catch (e) {
+      fail(e)
+    }
+  }
+  async function saveReward(r: Omit<Reward, 'id'> & { id?: string }) {
+    try {
+      const body = { name: r.name, cost: r.stars, emoji: r.icon, description: r.desc ?? '', ...(r.id ? { soldOut: !!r.soldOut } : {}) }
+      if (r.id) await http.patch(`/api/rewards/${r.id}`, body)
+      else await http.post('/api/rewards', body)
+      await loadRewards()
+    } catch (e) {
+      fail(e)
+    }
+  }
+  async function deleteReward(id: string) {
+    try {
+      await http.del(`/api/rewards/${id}`)
+      await Promise.all([loadRewards(), loadExchanges()])
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  /* ===== 보호자: 포인트·보너스·알림 ===== */
+  async function adjustPoints(delta: number, reason: string, kidVisible: boolean): Promise<boolean> {
+    try {
+      await http.post('/api/points/adjust', { direction: delta > 0 ? 'PLUS' : 'MINUS', amount: Math.abs(delta), reason, showToChild: kidVisible })
+      await Promise.all([loadHome(), loadLedger()])
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
+  const ruleBody = (r: BonusRule) => ({
+    enabled: r.enabled,
+    periodType: r.period === 'month' ? 'MONTHLY' : 'WEEKLY',
+    criteriaType: r.criterion === 'count' ? 'COUNT' : 'RATE',
+    criteriaValue: r.percent,
+    bonusPoints: r.points,
+  })
+  async function setBonus(r: BonusRule) {
+    try {
+      await http.put('/api/bonus-rule', ruleBody(r))
+      await Promise.all([loadRule(), loadHome()])
+    } catch (e) {
+      fail(e)
+    }
+  }
+  async function markNotisRead() {
+    setNotis((l) => l.map((n) => ({ ...n, unread: false })))
+    try {
+      await http.post('/api/notifications/read', { all: true })
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  /* ===== 아이 ===== */
+  const loadKid = useCallback(async () => {
+    const [t, shop, rec, nt] = await Promise.all([
+      http.get<{
+        child: { id: string; name: string; avatar: AvatarKey }
+        date: string
+        today: { id: string; subject: ApiSubject; title: string; amount: string | null; points: number; done: boolean; messageFromGuardian: string | null }[]
+        upcoming: { id: string; subject: ApiSubject; title: string; amount: string | null; points: number; dueDate: string; done: boolean }[]
+        stars: ApiPoints
+        bonus: ApiBonus
+        week: KidWeekDay[]
+        streakDays: number
+      }>('/api/child/today'),
+      http.get<{ rewards: (ApiReward & { starsNeeded: number })[] }>('/api/child/rewards'),
+      http.get<{ history: { type: string; text: string; stars: number; createdAt: string }[]; exchanges: ApiEx[] }>('/api/child/records?limit=50'),
+      http.get<{ items: ApiNoti[] }>('/api/notifications?limit=30'),
+    ])
+    setChild({ id: t.child.id, name: t.child.name, avatar: t.child.avatar })
+    setHomework([
+      ...t.today.map<Homework>((h) => ({
+        id: h.id,
+        subject: subjectKeyOf(h.subject),
+        title: h.title,
+        amount: h.amount || undefined,
+        stars: h.points,
+        date: t.date,
+        done: h.done,
+        note: h.messageFromGuardian ? { from: '엄마 아빠', text: h.messageFromGuardian, kind: h.done ? 'done' : 'redo' } : undefined,
+      })),
+      ...t.upcoming.map<Homework>((h) => ({
+        id: h.id,
+        subject: subjectKeyOf(h.subject),
+        title: h.title,
+        amount: h.amount || undefined,
+        stars: h.points,
+        date: h.dueDate,
+        done: h.done,
+      })),
+    ])
+    setPoints(t.stars)
+    setBonusProg(t.bonus)
+    setKidWeek(t.week)
+    setStreak(t.streakDays)
+    setRewards(shop.rewards.map(toReward))
+    setExchanges(rec.exchanges.map(toEx).filter((x): x is Exchange => !!x))
+    setRewardSeen(rec.exchanges.map((e) => ({ id: e.reward.id, name: e.reward.name, stars: e.cost, icon: iconOf(e.reward.emoji), soldOut: true })))
+    setKidHistory(rec.history.map((h, i) => ({ id: `${h.createdAt}-${i}`, date: isoDate(h.createdAt), text: h.text, stars: h.stars })))
+    setNews(nt.items.map(toNews))
+  }, [])
+
+  /** 아이 화면 진입 시 한 번: 아이 세션 → 프로필 선택 → 기기 연결 안내 순으로 분기 */
+  const initKid = useCallback(async () => {
+    try {
+      await http.get('/api/auth/me').then(async (me) => {
+        if ((me as { role: string }).role !== 'CHILD') throw new ApiError(401, 'UNAUTHORIZED', '')
+        await loadKid()
+        setKidAuth('in')
+      })
+    } catch {
+      try {
+        const p = await http.get<{ children: KidProfile[] }>('/api/devices/current/profiles')
+        setProfiles(p.children)
+        setKidAuth('login')
+      } catch (e) {
+        setKidAuth(e instanceof ApiError && e.code === 'DEVICE_NOT_LINKED' ? 'nodevice' : 'login')
+        if (!(e instanceof ApiError && e.code === 'DEVICE_NOT_LINKED')) fail(e, true)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function kidLogin(childId: string, pin: string): Promise<ApiResult> {
+    try {
+      await http.post('/api/auth/child-login', { childId, pin })
+      await loadKid()
+      setKidAuth('in')
+      return null
+    } catch (e) {
+      return e instanceof ApiError ? e : new ApiError(0, 'NETWORK', errText(e, true), { kidMessage: errText(e, true) })
+    }
+  }
+  async function kidLogout() {
+    try {
+      await http.post('/api/auth/child-logout')
+    } catch {
+      /* 이미 끝난 세션 */
+    }
+    try {
+      const p = await http.get<{ children: KidProfile[] }>('/api/devices/current/profiles')
+      setProfiles(p.children)
+    } catch {
+      /* 프로필 목록은 로그인 화면에서 다시 시도 */
+    }
+    setKidAuth('login')
+  }
+
+  /** 아이 체크: 화면에는 바로 반영하고, 서버 결과로 맞춘다 */
+  async function kidToggle(id: string): Promise<{ done: boolean; allDone: boolean; praise?: string }> {
     const h = homework.find((x) => x.id === id)
     if (!h) return { done: false, allDone: false }
     const done = !h.done
-    const next = homework.map((x) =>
-      x.id === id ? { ...x, done, doneBy: done ? '민지' : undefined, doneAt: done ? nowTime() : undefined, note: done ? undefined : x.note } : x,
-    )
-    setHomework(next)
-    if (done) addLedger('earn', h.title, h.stars, '민지', true)
-    else addLedger('revoke', `${h.title} (체크 해제)`, -h.stars, '민지', false)
-    const t = next.filter((x) => x.date === TODAY && !x.excluded)
-    return { done, allDone: done && h.date === TODAY && t.every((x) => x.done) }
-  }
-
-  /** 보호자 체크 수정 (API-038) */
-  function parentSetCheck(id: string, done: boolean, noteText: string) {
-    const h = homework.find((x) => x.id === id)
-    if (!h || h.done === done) return
-    setHomework((l) =>
-      l.map((x) =>
-        x.id === id
-          ? {
-              ...x,
-              done,
-              doneBy: done ? '엄마' : undefined,
-              doneAt: done ? nowTime() : undefined,
-              note: noteText ? { from: '엄마', text: noteText, kind: done ? 'done' : 'redo' } : undefined,
-            }
-          : x,
-      ),
-    )
-    if (done) {
-      addLedger('earn', `${h.title} (엄마)`, h.stars, '엄마', true)
-      pushNews({ kind: 'pencil', text: `엄마가 ${josa(h.title, '을', '를')} 완료로 해 줬어!`, sub: noteText ? `"${noteText}"` : undefined })
-    } else {
-      addLedger('revoke', `${h.title} (엄마)`, -h.stars, '엄마', false)
-      pushNews({ kind: 'pencil', text: `엄마가 ${josa(h.title, '을', '를')} 다시 보자고 했어`, sub: noteText ? `"${noteText}"` : undefined })
+    setHomework((l) => l.map((x) => (x.id === id ? { ...x, done, note: done ? undefined : x.note } : x)))
+    try {
+      const r = await http.put<{ done: boolean; allDone: boolean; praise: string | null; stars: ApiPoints; bonus: ApiBonus }>(`/api/child/homeworks/${id}/check`, { done })
+      setPoints(r.stars)
+      setBonusProg(r.bonus)
+      void loadKid().catch(() => {})
+      return { done: r.done, allDone: r.allDone, praise: r.praise ?? undefined }
+    } catch (e) {
+      setHomework((l) => l.map((x) => (x.id === id ? { ...x, done: h.done } : x)))
+      fail(e, true)
+      return { done: h.done, allDone: false }
     }
   }
-
-  function excludeHomework(id: string, reason: string | undefined) {
-    setHomework((l) => l.map((x) => (x.id === id ? { ...x, excluded: reason, done: reason ? false : x.done } : x)))
-  }
-
-  function addHomework(items: Omit<Homework, 'id' | 'done'>[]) {
-    setHomework((l) => [...l, ...items.map((i) => ({ ...i, id: nextId('h'), done: false }))])
-  }
-
-  function addCheer(target: { homeworkId?: string; date: string }, text: string) {
-    if (target.homeworkId) {
-      setHomework((l) => l.map((x) => (x.id === target.homeworkId ? { ...x, cheer: { from: '엄마', text } } : x)))
-    } else {
-      setDayCheers((l) => [{ id: nextId('c'), date: target.date, from: '엄마', text }, ...l])
-    }
-    pushNews({ kind: 'heart', text: '엄마가 칭찬을 보냈어!', sub: `"${text}"` })
-  }
-
-  function requestExchange(rewardId: string) {
+  async function requestExchange(rewardId: string): Promise<string | null> {
     const r = rewards.find((x) => x.id === rewardId)
-    if (!r) return
-    setExchanges((l) => [{ id: nextId('e'), rewardId, stars: r.stars, status: 'requested', requestedAt: `${mdShort(TODAY)} ${nowTime()}` }, ...l])
-    pushNoti({ text: `민지가 '${r.name}'${josa(r.name, '을', '를').slice(r.name.length)} 신청했어요.`, to: 'exchange' })
+    if (!r) return null
+    try {
+      const d = await http.post<{ message: string }>('/api/child/exchanges', { rewardId, expectedCost: r.stars })
+      await loadKid()
+      return d.message
+    } catch (e) {
+      fail(e, true)
+      await loadKid().catch(() => {})
+      return null
+    }
+  }
+  async function markNewsRead() {
+    setNews((l) => l.map((n) => ({ ...n, unread: false })))
+    try {
+      await http.post('/api/notifications/read', { all: true })
+    } catch {
+      /* 읽음 표시 실패는 조용히 넘김 */
+    }
   }
 
-  function approveExchange(id: string, deliverNow: boolean): 'ok' | 'NOT_ENOUGH' {
-    const e = exchanges.find((x) => x.id === id)
-    const r = rewards.find((x) => x.id === e?.rewardId)
-    if (!e || !r) return 'ok'
-    if (balance < e.stars) return 'NOT_ENOUGH'
-    addLedger('spend', r.name, -e.stars, '엄마', true)
-    setExchanges((l) =>
-      l.map((x) => (x.id === id ? { ...x, status: deliverNow ? 'delivered' : 'approved', handledBy: '엄마', handledAt: mdShort(TODAY) } : x)),
-    )
-    pushNews({ kind: 'gift', text: deliverNow ? `${josa(r.name, '을', '를')} 받았어!` : `${josa(r.name, '을', '를')} 곧 받을 수 있어!` })
-    return 'ok'
-  }
-  function rejectExchange(id: string, note: string) {
-    const e = exchanges.find((x) => x.id === id)
-    const r = rewards.find((x) => x.id === e?.rewardId)
-    setExchanges((l) => l.map((x) => (x.id === id ? { ...x, status: 'rejected', handledBy: '엄마', handledAt: mdShort(TODAY), note } : x)))
-    if (r) pushNews({ kind: 'gift', text: `${r.name}: 다음에 하자고 했어`, sub: note ? `"${note}"` : undefined })
-  }
-  function deliverExchange(id: string) {
-    const e = exchanges.find((x) => x.id === id)
-    const r = rewards.find((x) => x.id === e?.rewardId)
-    setExchanges((l) => l.map((x) => (x.id === id ? { ...x, status: 'delivered', handledAt: mdShort(TODAY) } : x)))
-    if (r) pushNews({ kind: 'gift', text: `${josa(r.name, '을', '를')} 받았어!` })
+  const setChildInfo = (v: { name: string; avatar: AvatarKey }) => setChild((c) => ({ ...c, ...v }))
+
+  /** 초대 수락 화면 열기 (코드가 없으면 링크 입력부터) */
+  const openInvite = (code: string | null) => {
+    setInviteCode(code)
+    setParentAuth('invite')
   }
 
-  function saveReward(r: Omit<Reward, 'id'> & { id?: string }) {
-    if (r.id) setRewards((l) => l.map((x) => (x.id === r.id ? { ...x, ...r, id: x.id } : x)))
-    else setRewards((l) => [...l, { ...r, id: nextId('r') }])
-  }
-  function deleteReward(id: string) {
-    setRewards((l) => l.filter((x) => x.id !== id))
-  }
-
-  function adjustPoints(delta: number, reason: string, kidVisible: boolean) {
-    addLedger(delta > 0 ? 'adjust' : 'revoke', reason, delta, '엄마', kidVisible && delta > 0)
-    if (delta > 0 && kidVisible) pushNews({ kind: 'star', text: `엄마가 별 ${delta}개를 줬어!`, sub: `이유: ${reason}` })
-  }
-
-  const markNotisRead = () => setNotis((l) => l.map((n) => ({ ...n, unread: false })))
-  const markNewsRead = () => setNews((l) => l.map((n) => ({ ...n, unread: false })))
+  /** 화면 이동 (보호자 <-> 아이 화면은 서로 다른 주소) */
+  const goKid = () => window.location.assign('/kid')
+  const goParent = () => window.location.assign('/parent')
 
   return {
-    mode,
-    setMode,
-    homework,
-    rewards,
-    exchanges,
-    balance,
-    reserved,
-    available,
-    ledger,
-    notis,
-    news,
-    dayCheers,
-    bonus,
-    setBonus,
-    largeText,
-    setLargeText,
-    parentAuth,
-    setParentAuth,
-    kidLoggedIn,
-    setKidLoggedIn,
-    child,
-    setChild,
-    familyName,
-    setFamilyName,
-    kidPin,
-    setKidPin,
-    week,
-    streak,
-    kidToggle,
-    parentSetCheck,
-    excludeHomework,
-    addHomework,
-    addCheer,
-    requestExchange,
-    approveExchange,
-    rejectExchange,
-    deliverExchange,
-    saveReward,
-    deleteReward,
-    adjustPoints,
-    markNotisRead,
-    markNewsRead,
+    // 화면 설정·인증
+    largeText, setLargeText, parentAuth, setParentAuth, kidAuth, profiles, guardian, familyName, child, setChildInfo, inviteCode, openInvite,
+    initParent, initKid, login, signup, acceptInvite, logout, finishOnboarding, kidLogin, kidLogout, goKid, goParent,
+    // 데이터
+    homework, dayCheers, rewards,
+    allRewards: useMemo(() => [...rewards, ...rewardSeen.filter((s) => !rewards.some((r) => r.id === s.id))], [rewards, rewardSeen]),
+    exchanges, balance, reserved, available, debt, ledger, notis, news, bonus, bonusProg, week, streak, recentBonus, kidWeek, kidHistory,
+    // 동작
+    notice, clearNotice, say, ensureRange,
+    kidToggle, parentSetCheck, excludeHomework, addHomework, addSeries, copyWeek, addCheer,
+    requestExchange, approveExchange, rejectExchange, deliverExchange, saveReward, deleteReward,
+    adjustPoints, setBonus, markNotisRead, markNewsRead,
   }
+}
+
+function shift(d: string, n: number) {
+  const [y, m, dd] = d.split('-').map(Number)
+  const dt = new Date(y, m - 1, dd + n)
+  const p = (x: number) => String(x).padStart(2, '0')
+  return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`
 }
 
 type AppState = ReturnType<typeof useAppState>
@@ -244,3 +742,5 @@ export function useApp() {
   if (!v) throw new Error('AppProvider missing')
   return v
 }
+
+export { TODAY }

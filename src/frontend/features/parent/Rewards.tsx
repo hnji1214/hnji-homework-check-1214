@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle, AlertTriangle, Info, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
 import { useApp, type BonusRule } from '../store'
-import { BONUS_HISTORY, REWARD_ICONS, WEEK, mdShort, type Exchange, type Reward, type RewardIconKey } from '../data'
+import { REWARD_ICONS, WEEK, mdShort, type Exchange, type Reward, type RewardIconKey } from '../data'
+import { http } from '@/lib/client/api'
 import { RewardIcon, Sheet, StarShape, Switch, cx } from '../shared/ui'
 import { Btn, Card, Chip, Label, PHeader, Stepper, inputCls, type PCtx } from './pui'
 import { ActionSheet, RejectSheet } from './sheets'
@@ -62,7 +63,7 @@ function ExchangeTab({ ctx }: { ctx: PCtx }) {
   const req = app.exchanges.filter((e) => e.status === 'requested')
   const appr = app.exchanges.filter((e) => e.status === 'approved')
   const done = app.exchanges.filter((e) => e.status === 'delivered' || e.status === 'rejected')
-  const reward = (e: Exchange) => app.rewards.find((r) => r.id === e.rewardId)
+  const reward = (e: Exchange) => app.allRewards.find((r) => r.id === e.rewardId)
   const show = (k: typeof filter) => filter === 'all' || filter === k
 
   return (
@@ -98,7 +99,7 @@ function ExchangeTab({ ctx }: { ctx: PCtx }) {
                       <RewardIcon icon={r.icon} size={48} />
                       <div className="flex-1">
                         <p className="t-strong text-gray-800">{r.name}</p>
-                        <p className="t-caption text-gray-600">민지 · {e.requestedAt} 신청</p>
+                        <p className="t-caption text-gray-600">{app.child.name} · {e.requestedAt} 신청</p>
                       </div>
                       <StarCount n={e.stars} />
                     </div>
@@ -115,18 +116,20 @@ function ExchangeTab({ ctx }: { ctx: PCtx }) {
                       <Btn
                         variant="secondary"
                         size="sm"
-                        onClick={() => {
-                          if (app.approveExchange(e.id, true) === 'NOT_ENOUGH') setErrors((x) => ({ ...x, [e.id]: true }))
-                          else ctx.toast('바로 줬어요')
+                        onClick={async () => {
+                          const r = await app.approveExchange(e.id, true)
+                          if (r === 'NOT_ENOUGH') setErrors((x) => ({ ...x, [e.id]: true }))
+                          else if (r === 'ok') ctx.toast('바로 줬어요')
                         }}
                       >
                         바로 주기
                       </Btn>
                       <Btn
                         size="sm"
-                        onClick={() => {
-                          if (app.approveExchange(e.id, false) === 'NOT_ENOUGH') setErrors((x) => ({ ...x, [e.id]: true }))
-                          else ctx.toast('승인했어요. 줄 것 목록에 담았어요')
+                        onClick={async () => {
+                          const r = await app.approveExchange(e.id, false)
+                          if (r === 'NOT_ENOUGH') setErrors((x) => ({ ...x, [e.id]: true }))
+                          else if (r === 'ok') ctx.toast('승인했어요. 줄 것 목록에 담았어요')
                         }}
                       >
                         승인
@@ -164,9 +167,9 @@ function ExchangeTab({ ctx }: { ctx: PCtx }) {
                     </div>
                     <Btn
                       className="mt-3 w-full"
-                      onClick={() => {
-                        app.deliverExchange(e.id)
-                        ctx.toast('줬어요. 민지 화면에 "받았어!"로 보여요')
+                      onClick={async () => {
+                        await app.deliverExchange(e.id)
+                        ctx.toast(`줬어요. ${app.child.name} 화면에 "받았어!"로 보여요`)
                       }}
                     >
                       줬어요
@@ -212,10 +215,12 @@ function ExchangeTab({ ctx }: { ctx: PCtx }) {
         open={!!reject}
         name={reject ? (reward(reject)?.name ?? '') : ''}
         onClose={() => setReject(null)}
-        onReject={(note) => {
-          if (reject) app.rejectExchange(reject.id, note)
+        onReject={async (note) => {
+          const target = reject
           setReject(null)
-          ctx.toast('거절했어요. 민지에게 알려 줄게요')
+          if (!target) return
+          await app.rejectExchange(target.id, note)
+          ctx.toast(`거절했어요. ${app.child.name}에게 알려 줄게요`)
         }}
       />
     </div>
@@ -282,8 +287,8 @@ function ShopTab({ ctx }: { ctx: PCtx }) {
                 { label: '수정', onClick: () => setEditing(menu) },
                 {
                   label: menu.soldOut ? '판매 다시 시작' : '품절로 바꾸기',
-                  onClick: () => {
-                    app.saveReward({ ...menu, soldOut: !menu.soldOut })
+                  onClick: async () => {
+                    await app.saveReward({ ...menu, soldOut: !menu.soldOut })
                     ctx.toast(menu.soldOut ? '다시 판매해요' : '품절로 바꿨어요')
                   },
                 },
@@ -294,12 +299,12 @@ function ShopTab({ ctx }: { ctx: PCtx }) {
                     </>
                   ),
                   danger: true,
-                  onClick: () => {
+                  onClick: async () => {
                     if (app.exchanges.some((e) => e.rewardId === menu.id && e.status === 'requested')) {
                       ctx.toast('기다리는 신청이 있어요. 품절로 바꿔 주세요')
                       return
                     }
-                    app.deleteReward(menu.id)
+                    await app.deleteReward(menu.id)
                     ctx.toast('상품을 삭제했어요')
                   },
                 },
@@ -311,9 +316,9 @@ function ShopTab({ ctx }: { ctx: PCtx }) {
       <RewardSheet
         value={editing}
         onClose={() => setEditing(null)}
-        onSave={(r) => {
-          app.saveReward(r)
+        onSave={async (r) => {
           setEditing(null)
+          await app.saveReward(r)
           ctx.toast(r.id ? '상품을 고쳤어요' : '상품을 추가했어요')
         }}
       />
@@ -395,6 +400,15 @@ function RewardSheet({ value, onClose, onSave }: { value: Partial<Reward> | null
 function BonusTab({ ctx }: { ctx: PCtx }) {
   const app = useApp()
   const [draft, setDraft] = useState<BonusRule>(app.bonus)
+  const [periods, setPeriods] = useState<{ id: string; start: string; end: string; rate: number | null; result: string; paidPoints: number }[]>([])
+  const loadPeriods = () =>
+    http
+      .get<{ items: typeof periods }>('/api/bonus/periods?limit=10')
+      .then((d) => setPeriods(d.items))
+      .catch(() => {})
+  useEffect(() => {
+    void loadPeriods()
+  }, [])
   const changed = JSON.stringify(draft) !== JSON.stringify(app.bonus)
   const set = (p: Partial<BonusRule>) => setDraft((d) => ({ ...d, ...p }))
   const summary =
@@ -447,16 +461,17 @@ function BonusTab({ ctx }: { ctx: PCtx }) {
           </Field>
           {changed && app.bonus.enabled && (
             <p className="t-caption flex items-start gap-1.5 rounded-[12px] bg-sky-50 px-3 py-2.5 text-gray-800">
-              <Info size={16} className="mt-0.5 shrink-0 text-sky-700" /> 다음 주(1/18)부터 바뀌어요. 이번 주는 지금 규칙을 써요.
+              <Info size={16} className="mt-0.5 shrink-0 text-sky-700" /> 다음 기간부터 바뀌어요. 이번 기간은 지금 규칙을 써요.
             </p>
           )}
           <Btn
             size="lg"
             className="w-full"
             disabled={!changed}
-            onClick={() => {
-              app.setBonus(draft)
+            onClick={async () => {
+              await app.setBonus(draft)
               ctx.toast('보너스 규칙을 저장했어요')
+              void loadPeriods()
             }}
           >
             저장
@@ -486,12 +501,17 @@ function BonusTab({ ctx }: { ctx: PCtx }) {
       <Card className="p-0">
         <h2 className="t-h2 px-4 pt-4 pb-1 text-gray-800">지난 결과</h2>
         <ul className="divide-y divide-gray-200">
-          {BONUS_HISTORY.map((b) => (
-            <li key={b.range} className="flex min-h-14 items-center gap-3 px-4">
-              <span className="t-body tnum w-28 text-gray-800">{b.range}</span>
-              <span className="t-body tnum flex-1 text-gray-600">{b.rate}%</span>
-              {b.achieved ? (
-                <span className="t-caption rounded-full bg-done-bg px-2.5 py-1 font-semibold text-done-text">달성 +{b.points}</span>
+          {periods.length === 0 && <li className="t-body px-4 py-6 text-center text-gray-600">아직 판정된 결과가 없어요</li>}
+          {periods.map((b) => (
+            <li key={b.id} className="flex min-h-14 items-center gap-3 px-4">
+              <span className="t-body tnum w-28 text-gray-800">
+                {mdShort(b.start)}~{mdShort(b.end)}
+              </span>
+              <span className="t-body tnum flex-1 text-gray-600">{b.rate == null ? '-' : `${Math.round(b.rate)}%`}</span>
+              {b.result === 'ACHIEVED' ? (
+                <span className="t-caption rounded-full bg-done-bg px-2.5 py-1 font-semibold text-done-text">달성 +{b.paidPoints}</span>
+              ) : b.result === 'NO_HOMEWORK' ? (
+                <span className="t-caption rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-600">숙제 없음</span>
               ) : (
                 <span className="t-caption rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-600">미달성</span>
               )}

@@ -4,9 +4,10 @@ import { db } from '@/lib/server/db'
 import { getSummary } from '@/lib/server/points'
 import { bonusProgress } from '@/lib/server/bonus'
 import { hwSelect } from '@/lib/server/serialize'
-import { addDays, isoWeekday, kstIso, todayKst } from '@/lib/server/time'
+import { addDays, isoWeekday, kstIso, mondayOf, todayKst } from '@/lib/server/time'
 import { greeting } from '@/lib/server/kid-text'
 import { streakInfo } from '@/lib/server/stats'
+import { weekStates } from '@/lib/server/week'
 
 export const GET = api('kid', async (c) => {
   const q = db()
@@ -40,13 +41,14 @@ export const GET = api('kid', async (c) => {
       title: h.title, amount: h.amount, points: h.points, done: h.status === 'DONE', canCheck: true,
       sortOrder: h.sortOrder, messageFromGuardian: msgMap.get(h.id) ?? null,
     })),
-    upcoming: rows.filter((h) => h.dueDate > today).slice(0, 20).map((h) => ({ id: h.id, title: h.title, dueDate: h.dueDate, done: h.status === 'DONE', canCheck: true })),
+    upcoming: rows.filter((h) => h.dueDate > today).slice(0, 20).map((h) => ({ id: h.id, subject: { name: h.subjectName, icon: h.subjectIcon, color: h.subjectColor }, title: h.title, amount: h.amount, points: h.points, dueDate: h.dueDate, done: h.status === 'DONE', canCheck: true })),
     remaining,
     allDone: todayRows.length > 0 && remaining === 0,
     stars: await getSummary(q, kid.childId, true),
     bonus: await bonusProgress(q, kid.familyId, kid.childId, today),
     recentCheers: cheers.map((x) => ({ message: x.message, authorName: x.authorName, createdAt: kstIso(x.createdAt) })),
     showWeeklyReviewCard: isoWeekday(today) >= 5,
+    week: await weekStates(q, kid.childId, mondayOf(today)),
     streakDays: streak.current,
     unreadNews: unread.n,
   })

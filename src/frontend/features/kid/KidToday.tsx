@@ -8,7 +8,7 @@ import { HomeworkCard } from './parts'
 import type { KidScreen } from './KidApp'
 
 export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HTMLElement) => void; go: (s: KidScreen) => void }) {
-  const { homework, week, bonus, streak } = useApp()
+  const { homework, week, bonusProg, kidWeek, streak } = useApp()
   const [openUpcoming, setOpenUpcoming] = useState(false)
 
   const todays = homework.filter((h) => h.date === TODAY && !h.excluded)
@@ -27,21 +27,19 @@ export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HT
             ? '이제 딱 1개 남았어!'
             : `벌써 ${doneN}개 했네! ${left}개만 더 해 볼까?`
 
-  // 보너스 진행 (StarProgress 7칸)
-  const futureLeft = homework.filter((h) => WEEK.includes(h.date) && h.date >= TODAY && !h.excluded && !h.done).length
+  // 보너스 진행 (StarProgress 7칸). 달성 가능 여부는 서버가 계산한다
+  const bonusOn = !!bonusProg?.enabled
   const filled = week.target ? Math.min(7, Math.floor((week.done / week.target) * 7)) : 0
   const bonusText =
     week.remaining === 0
-      ? `보너스 조건 달성! 일요일이 지나면 별 ${bonus.points}개가 들어와`
-      : week.remaining > futureLeft
+      ? `보너스 조건 달성! 기간이 끝나면 별 ${bonusProg?.bonusPoints ?? 0}개가 들어와`
+      : bonusProg?.achievable === false
         ? '이번 주도 끝까지 해 보자!'
         : `이번 주 보너스까지 숙제 ${week.remaining}개 남았어!`
 
   const dayState = (d: string) => {
-    const items = homework.filter((h) => h.date === d && !h.excluded)
-    if (d > TODAY || items.length === 0) return null
-    const n = items.filter((h) => h.done).length
-    return n === items.length ? 'full' : n > 0 ? 'half' : null
+    const st = kidWeek.find((x) => x.date === d)?.state
+    return st === 'full' || st === 'half' ? st : null
   }
 
   return (
@@ -121,7 +119,7 @@ export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HT
       )}
 
       {/* 보너스 진행 */}
-      {bonus.enabled && (
+      {bonusOn && (
         <section className="rounded-[20px] bg-white p-5 shadow-card">
           <p className="kid-card text-gray-800">{bonusText}</p>
           <div className="mt-3 flex gap-2" role="img" aria-label={`보너스까지 별 7칸 중 ${filled}칸`}>

@@ -4,6 +4,7 @@ import { db } from '@/lib/server/db'
 import { AppError } from '@/lib/shared/errors'
 import { addDays, dateKst, isValidDate, isoWeekday, kstIso, mondayOf, todayKst } from '@/lib/server/time'
 import { weeklyHeadline } from '@/lib/server/kid-text'
+import { weekStates } from '@/lib/server/week'
 
 export const GET = api('kid', async (c) => {
   const q = db()
@@ -34,6 +35,7 @@ export const GET = api('kid', async (c) => {
   const stars = Math.max(st.stars, 0)
   return ok({
     weekStart, weekEnd, doneCount,
+    days: await weekStates(q, kid.childId, weekStart),
     bySubject: bySubject.map((r) => ({ name: r.name, icon: r.icon, doneCount: r.doneCount })),
     starsEarned: stars,
     cheers: cheers.map((x) => ({ message: x.message, authorName: x.authorName, createdAt: kstIso(x.createdAt) })),

@@ -1,32 +1,17 @@
 "use client"
 import { useEffect, useState } from 'react'
+import { http } from '@/lib/client/api'
 import { ChevronLeft, ChevronRight, Gift, Heart, PencilLine, Star } from 'lucide-react'
 import { useApp } from '../store'
-import { SUBJECTS, SUBJECT_ORDER, TODAY, WEEK, addDays, dayNum, josa, md, mdShort, wd, type Ledger, type NewsKind } from '../data'
+import { SUBJECTS, TODAY, WEEK, addDays, dayNum, md, mdShort, subjectKeyOf, wd, type NewsKind } from '../data'
 import { Laurel, Mascot, RewardIcon, StarShape, SubjectIcon, cx } from '../shared/ui'
 import { KidButton, KidSection } from './parts'
 import type { KidScreen } from './KidApp'
 
-function kidLedgerText(l: Ledger) {
-  const label = l.label.replace(/ \((엄마|아빠|할머니)\)$/, '')
-  switch (l.type) {
-    case 'earn':
-      return l.by && l.by !== '민지' ? `${l.by}가 ${josa(label, '을', '를')} 완료로 해 줬어` : `${label} 끝!`
-    case 'spend':
-      return `${josa(label, '으로', '로')} 바꿨어`
-    case 'bonus':
-      return '이번 주 보너스!'
-    case 'adjust':
-      return `${l.by}가 별을 줬어: ${label}`
-    default:
-      return label
-  }
-}
-
 export function KidRecords({ go }: { go: (s: KidScreen) => void }) {
-  const { streak, exchanges, rewards, ledger } = useApp()
+  const { streak, exchanges, allRewards, kidHistory } = useApp()
   const [more, setMore] = useState(false)
-  const history = ledger.filter((l) => l.kidVisible)
+  const history = kidHistory
   const shown = more ? history : history.slice(0, 6)
 
   return (
@@ -49,7 +34,7 @@ export function KidRecords({ go }: { go: (s: KidScreen) => void }) {
       <KidSection title="내가 바꾼 것">
         <div className="divide-y divide-gray-200 rounded-[20px] bg-white px-5 shadow-card">
           {exchanges.slice(0, 10).map((e) => {
-            const r = rewards.find((x) => x.id === e.rewardId)
+            const r = allRewards.find((x) => x.id === e.rewardId)
             if (!r) return null
             const status =
               e.status === 'requested'
@@ -85,13 +70,13 @@ export function KidRecords({ go }: { go: (s: KidScreen) => void }) {
               {shown.map((l) => (
                 <li key={l.id} className="flex items-center gap-4 py-4">
                   <span className="kid-body tnum w-12 shrink-0 text-gray-600">{mdShort(l.date)}</span>
-                  <span className="kid-body flex-1 text-gray-800">{kidLedgerText(l)}</span>
-                  {l.delta > 0 ? (
+                  <span className="kid-body flex-1 text-gray-800">{l.text}</span>
+                  {l.stars > 0 ? (
                     <span className="kid-label tnum flex items-center gap-1 text-star-700">
-                      <StarShape size={18} stroke="#8A5A00" strokeWidth={1.2} />+{l.delta}
+                      <StarShape size={18} stroke="#8A5A00" strokeWidth={1.2} />+{l.stars}
                     </span>
                   ) : (
-                    <span className="kid-label tnum text-gray-600">{l.delta}</span>
+                    <span className="kid-label tnum text-gray-600">{l.stars}</span>
                   )}
                 </li>
               ))}
@@ -121,53 +106,53 @@ export function KidBackBar({ back, title, onBack }: { back: string; title: strin
   )
 }
 
+type WeeklyData = {
+  weekStart: string
+  weekEnd: string
+  doneCount: number
+  starsEarned: number
+  days: { date: string; state: 'full' | 'half' | 'empty' }[]
+  bySubject: { name: string; doneCount: number }[]
+  cheers: { message: string; authorName: string }[]
+  hasPrevious: boolean
+}
+
 export function KidWeekly() {
-  const { homework, dayCheers } = useApp()
+  const { say } = useApp()
   const [offset, setOffset] = useState(0)
   const isCurrent = offset === 0
   const days = WEEK.map((d) => addDays(d, offset * 7))
+  const [data, setData] = useState<WeeklyData | null>(null)
 
-  let done: number, stars: number, cheers: { from: string; text: string }[], stateOf: (d: string) => 'full' | 'half' | 'empty'
-  let bySubject: [string, number][]
-  if (isCurrent) {
-    const items = homework.filter((h) => days.includes(h.date) && !h.excluded)
-    const doneItems = items.filter((h) => h.done)
-    done = doneItems.length
-    stars = doneItems.reduce((s, h) => s + h.stars, 0)
-    cheers = [
-      ...homework.filter((h) => days.includes(h.date) && h.cheer).map((h) => h.cheer!),
-      ...dayCheers.filter((c) => days.includes(c.date)),
-    ]
-    stateOf = (d) => {
-      const di = items.filter((h) => h.date === d)
-      const n = di.filter((h) => h.done).length
-      if (!di.length || !n) return 'empty'
-      return n === di.length ? 'full' : 'half'
+  useEffect(() => {
+    let alive = true
+    setData(null)
+    http
+      .get<WeeklyData>(`/api/child/weekly-review?weekStart=${days[0]}`)
+      .then((d) => alive && setData(d))
+      .catch(() => {
+        if (!alive) return
+        say('앗, 그 주는 볼 수 없어. 다시 해 볼까?')
+        setOffset(0)
+      })
+    return () => {
+      alive = false
     }
-    bySubject = SUBJECT_ORDER.map((s) => [s, doneItems.filter((h) => h.subject === s).length] as [string, number]).filter(([, n]) => n > 0)
-  } else {
-    done = 12
-    stars = 15
-    cheers = [
-      { from: '아빠', text: '이번 주도 끝까지 했구나!' },
-      { from: '엄마', text: '영어 단어 술술 외웠네' },
-    ]
-    const st: ('full' | 'half' | 'empty')[] = ['full', 'full', 'half', 'full', 'full', 'empty', 'empty']
-    stateOf = (d) => st[days.indexOf(d)]
-    bySubject = [
-      ['math', 4],
-      ['korean', 3],
-      ['english', 2],
-      ['reading', 3],
-    ]
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offset])
+
+  const done = data?.doneCount ?? 0
+  const stars = data?.starsEarned ?? 0
+  const cheers = (data?.cheers ?? []).map((c) => ({ from: c.authorName, text: c.message }))
+  const stateOf = (d: string) => data?.days.find((x) => x.date === d)?.state ?? 'empty'
+  const bySubject = (data?.bySubject ?? []).map((b) => [subjectKeyOf({ name: b.name }), b.doneCount] as [string, number])
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-center gap-2">
         <button
           onClick={() => setOffset((o) => o - 1)}
-          disabled={offset <= -1}
+          disabled={!data?.hasPrevious}
           aria-label="지난주"
           className="flex h-14 w-14 items-center justify-center rounded-full text-gray-600 hover:bg-white disabled:opacity-30"
         >

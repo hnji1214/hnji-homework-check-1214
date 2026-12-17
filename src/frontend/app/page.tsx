@@ -27,7 +27,7 @@ export default function EntryPage() {
         </Link>
       </div>
       <p className="t-caption text-center text-gray-500">
-        시연용 화면입니다. 보호자 로그인은 아무 이메일 + 8자 이상 비밀번호, 아이 PIN은 <b className="tnum text-gray-800">1004</b>입니다. 아직 서버와 연결되지 않아 새로고침하면 데이터가 처음으로 돌아가요.
+        보호자는 보호자 화면에서 가입·로그인하고, 아이는 연결된 기기에서 PIN으로 들어와요.
       </p>
     </main>
   );
