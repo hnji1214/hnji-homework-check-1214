@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, Copy, Heart, MoreHorizontal, Plus, Repeat2, X } from 'lucide-react'
 import { useApp } from '../store'
+import { errText, http } from '@/lib/client/api'
 import {
   SUBJECTS,
   SUBJECT_ORDER,
@@ -20,6 +21,129 @@ import {
 import { Sheet, StarShape, SubjectIcon, Switch, cx } from '../shared/ui'
 import { Btn, Card, Chip, Label, PHeader, Segmented, Stepper, inputCls, type PCtx } from './pui'
 import { ActionSheet, CheckEditSheet } from './sheets'
+
+/* ---------- 숙제 수정 / 이력 ---------- */
+function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose: () => void; onDone: (msg: string) => void }) {
+  const app = useApp()
+  const [subject, setSubject] = useState<SubjectKey>('etc')
+  const [title, setTitle] = useState('')
+  const [amount, setAmount] = useState('')
+  const [date, setDate] = useState(TODAY)
+  const [stars, setStars] = useState(1)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!h) return
+    setSubject(h.subject)
+    setTitle(h.title)
+    setAmount(h.amount ?? '')
+    setDate(h.date)
+    setStars(h.stars)
+  }, [h])
+  const locked = !!h && (h.done || !!h.excluded)
+  return (
+    <Sheet
+      open={!!h}
+      onClose={onClose}
+      title="숙제 수정"
+      footer={
+        <div className="flex gap-2">
+          <Btn
+            variant="subtle"
+            size="lg"
+            className="flex-1 text-danger-text"
+            disabled={busy}
+            onClick={async () => {
+              if (!h || !window.confirm('이 숙제를 삭제할까요?')) return
+              setBusy(true)
+              const ok = await app.deleteHomework(h.id)
+              setBusy(false)
+              if (ok) onDone('숙제를 삭제했어요')
+            }}
+          >
+            삭제
+          </Btn>
+          <Btn
+            size="lg"
+            className="flex-[2]"
+            disabled={!title.trim() || busy}
+            onClick={async () => {
+              if (!h) return
+              setBusy(true)
+              const ok = await app.editHomework(h.id, { subject, title: title.trim(), amount: amount.trim() || undefined, date, stars })
+              setBusy(false)
+              if (ok) onDone('숙제를 고쳤어요')
+            }}
+          >
+            저장
+          </Btn>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        <div>
+          <Label>과목</Label>
+          <div className="flex flex-wrap gap-2">
+            {SUBJECT_ORDER.filter((k) => app.activeSubjects.includes(k) || k === subject).map((k) => (
+              <Chip key={k} selected={subject === k} onClick={() => setSubject(k)}>
+                {SUBJECTS[k].name}
+              </Chip>
+            ))}
+          </div>
+        </div>
+        <div>
+          <Label>숙제 이름</Label>
+          <input value={title} maxLength={30} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
+        </div>
+        <div>
+          <Label>분량</Label>
+          <input value={amount} maxLength={30} onChange={(e) => setAmount(e.target.value)} className={inputCls} />
+        </div>
+        <div>
+          <Label>마감일</Label>
+          <input type="date" value={date} disabled={locked} onChange={(e) => e.target.value && setDate(e.target.value)} className={inputCls} />
+          {locked && <p className="t-caption mt-1 text-gray-600">완료·제외된 숙제의 날짜는 바꿀 수 없어요</p>}
+        </div>
+        <div>
+          <Label>별 (포인트)</Label>
+          <Stepper value={stars} min={1} max={5} onChange={setStars} />
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
+type HistoryItem = { id: string; summary: string; actor: { name: string }; createdAt: string }
+function HistorySheet({ h, onClose }: { h: Homework | null; onClose: () => void }) {
+  const [items, setItems] = useState<HistoryItem[] | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    if (!h) return
+    setItems(null)
+    setErr('')
+    http
+      .get<{ items: HistoryItem[] }>(`/api/history?targetId=${h.id}&limit=30`)
+      .then((r) => setItems(r.items))
+      .catch((e) => setErr(errText(e)))
+  }, [h])
+  return (
+    <Sheet open={!!h} onClose={onClose} title={`${h?.title ?? ''} 변경 이력`}>
+      {err && <p className="t-body py-6 text-center text-danger-text">{err}</p>}
+      {!err && items === null && <p className="t-body py-6 text-center text-gray-600">불러오는 중이에요</p>}
+      {items && items.length === 0 && <p className="t-body py-6 text-center text-gray-600">변경 이력이 없어요</p>}
+      <ul className="divide-y divide-gray-200">
+        {items?.map((i) => (
+          <li key={i.id} className="py-3">
+            <p className="t-body text-gray-800">{i.summary}</p>
+            <p className="t-caption text-gray-500">
+              {i.actor.name} · {i.createdAt.slice(5, 10).replace('-', '/')} {i.createdAt.slice(11, 16)}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </Sheet>
+  )
+}
+
 
 function StatusMark({ h }: { h: Homework }) {
   if (h.excluded) return <span className="t-caption rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-600">제외({h.excluded})</span>
@@ -384,7 +508,7 @@ const RECENT = [
 const WD_KEYS = ['월', '화', '수', '목', '금', '토', '일']
 
 export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: string }) {
-  const { addHomework, addSeries } = useApp()
+  const { addHomework, addSeries, activeSubjects } = useApp()
   const [saving, setSaving] = useState(false)
   const [subject, setSubject] = useState<SubjectKey | null>(null)
   const [title, setTitle] = useState('')
@@ -458,7 +582,7 @@ export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: stri
         <div>
           <Label required>과목</Label>
           <div className="grid grid-cols-4 gap-2">
-            {SUBJECT_ORDER.map((s) => {
+            {SUBJECT_ORDER.filter((k) => activeSubjects.includes(k)).map((s) => {
               const sub = SUBJECTS[s]
               const on = subject === s
               return (
@@ -558,6 +682,8 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
   const [date, setDate] = useState(initialDate)
   const [menu, setMenu] = useState<Homework | null>(null)
   const [edit, setEdit] = useState<{ h: Homework; toDone: boolean } | null>(null)
+  const [editHw, setEditHw] = useState<Homework | null>(null)
+  const [hist, setHist] = useState<Homework | null>(null)
   const [exclude, setExclude] = useState<Homework | null>(null)
   const items = app.homework.filter((h) => h.date === date)
   const counted = items.filter((h) => !h.excluded)
@@ -670,12 +796,15 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
                 menu.excluded
                   ? { label: '제외 취소', onClick: () => app.excludeHomework(menu.id, undefined) }
                   : { label: '제외하기 (완수율에서 빼요)', onClick: () => setExclude(menu) },
-                { label: '숙제 수정', onClick: () => ctx.toast('숙제 수정 화면은 등록 화면과 같은 구성이에요') },
-                { label: '이력 보기', onClick: () => ctx.toast(`${menu.title} 변경 이력 3건`) },
+                { label: '숙제 수정', onClick: () => setEditHw(menu) },
+                { label: '이력 보기', onClick: () => setHist(menu) },
               ]
             : []
         }
       />
+
+      <EditHomeworkSheet h={editHw} onClose={() => setEditHw(null)} onDone={(m) => { setEditHw(null); ctx.toast(m) }} />
+      <HistorySheet h={hist} onClose={() => setHist(null)} />
 
       <CheckEditSheet
         open={!!edit}

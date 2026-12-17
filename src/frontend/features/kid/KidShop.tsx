@@ -7,7 +7,7 @@ import { Mascot, RewardIcon, StarShape, cx } from '../shared/ui'
 import { KidButton, StarPill } from './parts'
 
 export default function KidShop({ toast }: { toast: (t: string) => void }) {
-  const { rewards, allRewards, exchanges, available, reserved, requestExchange } = useApp()
+  const { rewards, allRewards, exchanges, available, reserved, requestExchange, cancelExchange, say } = useApp()
   const [confirm, setConfirm] = useState<Reward | null>(null)
 
   const pendingNames = exchanges
@@ -63,9 +63,19 @@ export default function KidShop({ toast }: { toast: (t: string) => void }) {
                   {r.soldOut ? (
                     <p className="kid-label py-3 text-gray-600">지금은 품절이야</p>
                   ) : pending ? (
-                    <span className="kid-label flex min-h-14 items-center justify-center gap-2 rounded-[28px] bg-sky-50 text-sky-700">
-                      <Hourglass size={22} /> 엄마 아빠가 확인 중
-                    </span>
+                    <div className="space-y-1">
+                      <span className="kid-label flex min-h-14 items-center justify-center gap-2 rounded-[28px] bg-sky-50 text-sky-700">
+                        <Hourglass size={22} /> 엄마 아빠가 확인 중
+                      </span>
+                      <button
+                        className="kid-label min-h-11 w-full text-gray-600 underline"
+                        onClick={async () => {
+                          if (await cancelExchange(pending.id)) say('신청을 취소했어. 별은 그대로야')
+                        }}
+                      >
+                        신청 취소
+                      </button>
+                    </div>
                   ) : approved ? (
                     <span className="kid-label flex min-h-14 items-center justify-center gap-2 rounded-[28px] bg-done-bg text-done-text">
                       <PartyPopper size={22} /> 곧 받을 수 있어!

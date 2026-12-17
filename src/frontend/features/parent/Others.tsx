@@ -8,6 +8,42 @@ import { SUBJECTS, TODAY, WEEK, addDays, iso, mdShort, parse, subjectKeyOf, type
 import { Laurel, Sheet, StarShape, SubjectIcon, Switch, cx } from '../shared/ui'
 import { Btn, Card, Chip, Label, PHeader, SectionHead, Segmented, Stepper, inputCls, type PCtx } from './pui'
 
+/* ---------- 과목 관리 (보이기/숨기기) ---------- */
+function SubjectsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const app = useApp()
+  const [list, setList] = useState<{ id: string; name: string; color: string; hidden?: boolean }[]>([])
+  const reload = () => app.loadSubjects().then(setList).catch(() => undefined)
+  useEffect(() => {
+    if (open) void reload()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+  const visible = list.filter((s) => !s.hidden).length
+  return (
+    <Sheet open={open} onClose={onClose} title="과목 관리">
+      <p className="t-caption mb-3 text-gray-600">숨긴 과목은 숙제를 등록할 때 보이지 않아요. 이미 등록한 숙제는 그대로 남아요.</p>
+      <ul className="divide-y divide-gray-200 rounded-[16px] border border-gray-200">
+        {list.map((s) => {
+          const k = subjectKeyOf(s)
+          return (
+            <li key={s.id} className="flex min-h-14 items-center gap-3 px-3">
+              <SubjectIcon subject={k} size={28} />
+              <span className="t-body flex-1 text-gray-800">{s.name}</span>
+              <Switch
+                on={!s.hidden}
+                label={`${s.name} 보이기`}
+                onChange={async (v) => {
+                  if (!v && visible <= 1) return app.say('과목은 하나 이상 보여야 해요')
+                  if (await app.setSubjectHidden(s.id, !v)) await reload()
+                }}
+              />
+            </li>
+          )
+        })}
+      </ul>
+    </Sheet>
+  )
+}
+
 /* ---------- SCR-010 리포트 ---------- */
 const PERIODS = ['이번 주', '지난주', '이번 달', '지난달'] as const
 type ReportData = {
@@ -198,6 +234,7 @@ export function Family({ ctx }: { ctx: PCtx }) {
   const [invites, setInvites] = useState<Invite[]>([])
   const [sheet, setSheet] = useState<null | 'invite' | 'device' | 'child' | 'pin' | 'delete'>(null)
   const [busy, setBusy] = useState(false)
+  const [subjectsOpen, setSubjectsOpen] = useState(false)
   // 시트 입력값
   const [label, setLabel] = useState('')
   const [created, setCreated] = useState<Invite | null>(null)
@@ -269,6 +306,7 @@ export function Family({ ctx }: { ctx: PCtx }) {
 
   return (
     <>
+      <SubjectsSheet open={subjectsOpen} onClose={() => setSubjectsOpen(false)} />
       <PHeader title="가족 관리" nav={ctx.nav} />
       <div className="no-scrollbar flex-1 space-y-5 overflow-y-auto px-4 py-4 pb-8">
         <section>
@@ -375,7 +413,7 @@ export function Family({ ctx }: { ctx: PCtx }) {
           <Card className="divide-y divide-gray-200 p-0">
             <Row icon={<StarShape size={22} fill="#fff" stroke="#4B5563" strokeWidth={2} />} label="포인트 내역" onClick={() => ctx.nav({ id: 'points' })} />
             <Row icon={<Type size={22} />} label="큰 글씨 모드" right={<Switch on={app.largeText} onChange={app.setLargeText} label="큰 글씨 모드" />} />
-            <Row icon={<Link2 size={22} />} label="과목 관리" onClick={() => ctx.toast('과목 관리는 다음 버전에서 열려요')} />
+            <Row icon={<Link2 size={22} />} label="과목 관리" onClick={() => setSubjectsOpen(true)} />
             <Row icon={<LogOut size={22} />} label="로그아웃" onClick={() => void app.logout()} />
           </Card>
         </section>

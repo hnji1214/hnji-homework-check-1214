@@ -11,6 +11,7 @@ import {
   isoDate,
   isoHm,
   mdHm,
+  SUBJECT_ORDER,
   mdShort,
   subjectKeyOf,
   type DayCheer,
@@ -194,6 +195,7 @@ function useAppState() {
   const [notice, setNotice] = useState<{ text: string; seq: number } | null>(null)
 
   const subjectIds = useRef<Partial<Record<SubjectKey, string>>>({})
+  const [activeSubjects, setActiveSubjects] = useState<SubjectKey[]>(SUBJECT_ORDER)
   const ranges = useRef<[string, string][]>([])
   const noticeSeq = useRef(0)
 
@@ -322,6 +324,7 @@ function useAppState() {
       if (!map[k]) map[k] = s.id
     }
     subjectIds.current = map
+    setActiveSubjects(Object.keys(map) as SubjectKey[])
   }
 
   /** 보호자 화면 진입 시 한 번: 세션 확인 후 분기 */
@@ -431,6 +434,51 @@ function useAppState() {
         await http.post('/api/homeworks', { subjectId, title: i.title, amount: i.amount ?? '', dueDate: i.date, points: i.stars })
       }
       await Promise.all([refreshHomework(), loadHome()])
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
+  /** 숙제 수정 (반복 숙제는 이 날짜 건만 예외로 수정된다) */
+  async function editHomework(id: string, v: { subject: SubjectKey; title: string; amount?: string; date: string; stars: number }): Promise<boolean> {
+    try {
+      const subjectId = subjectIds.current[v.subject]
+      if (!subjectId) throw new ApiError(400, 'VALIDATION_ERROR', '과목을 찾을 수 없어요. 다시 시도해 주세요.')
+      await http.patch(`/api/homeworks/${id}`, { subjectId, title: v.title, amount: v.amount ?? '', dueDate: v.date, points: v.stars })
+      await Promise.all([refreshHomework(), loadHome(), loadLedger()])
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
+  async function deleteHomework(id: string): Promise<boolean> {
+    try {
+      await http.del(`/api/homeworks/${id}`)
+      await Promise.all([refreshHomework(), loadHome(), loadLedger()])
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
+  /** 과목 목록(숨김 포함) 조회 / 숨김 전환 */
+  async function loadSubjects() {
+    const r = await http.get<{ subjects: ApiSubject[] }>('/api/subjects?includeHidden=true')
+    return r.subjects as (ApiSubject & { hidden?: boolean })[]
+  }
+  async function setSubjectHidden(id: string, hidden: boolean): Promise<boolean> {
+    try {
+      await http.patch(`/api/subjects/${id}`, { hidden })
+      const subs = await http.get<{ subjects: ApiSubject[] }>('/api/subjects')
+      const map: Partial<Record<SubjectKey, string>> = {}
+      for (const s of subs.subjects) {
+        const k = subjectKeyOf(s)
+        if (!map[k]) map[k] = s.id
+      }
+      subjectIds.current = map
+      setActiveSubjects(Object.keys(map) as SubjectKey[])
       return true
     } catch (e) {
       fail(e)
@@ -685,6 +733,17 @@ function useAppState() {
       return null
     }
   }
+  async function cancelExchange(id: string): Promise<boolean> {
+    try {
+      await http.post(`/api/child/exchanges/${id}/cancel`, {})
+      await loadKid()
+      return true
+    } catch (e) {
+      fail(e, true)
+      await loadKid().catch(() => {})
+      return false
+    }
+  }
   async function markNewsRead() {
     setNews((l) => l.map((n) => ({ ...n, unread: false })))
     try {
@@ -709,6 +768,7 @@ function useAppState() {
   return {
     // 화면 설정·인증
     largeText, setLargeText, parentAuth, setParentAuth, kidAuth, profiles, guardian, familyName, child, setChildInfo, inviteCode, openInvite,
+    reloadPoints: async () => { await Promise.all([loadHome(), loadLedger(), loadNotis()]) },
     initParent, initKid, login, signup, acceptInvite, logout, finishOnboarding, kidLogin, kidLogout, goKid, goParent,
     // 데이터
     homework, dayCheers, rewards,
@@ -716,8 +776,8 @@ function useAppState() {
     exchanges, balance, reserved, available, debt, ledger, notis, news, bonus, bonusProg, week, streak, recentBonus, kidWeek, kidHistory,
     // 동작
     notice, clearNotice, say, ensureRange,
-    kidToggle, parentSetCheck, excludeHomework, addHomework, addSeries, copyWeek, addCheer,
-    requestExchange, approveExchange, rejectExchange, deliverExchange, saveReward, deleteReward,
+    kidToggle, parentSetCheck, excludeHomework, addHomework, editHomework, deleteHomework, loadSubjects, setSubjectHidden, activeSubjects, addSeries, copyWeek, addCheer,
+    requestExchange, cancelExchange, approveExchange, rejectExchange, deliverExchange, saveReward, deleteReward,
     adjustPoints, setBonus, markNotisRead, markNewsRead,
   }
 }

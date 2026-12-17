@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { AlertCircle, AlertTriangle, Info, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
 import { useApp, type BonusRule } from '../store'
 import { REWARD_ICONS, WEEK, mdShort, type Exchange, type Reward, type RewardIconKey } from '../data'
-import { http } from '@/lib/client/api'
+import { errText, http } from '@/lib/client/api'
 import { RewardIcon, Sheet, StarShape, Switch, cx } from '../shared/ui'
 import { Btn, Card, Chip, Label, PHeader, Stepper, inputCls, type PCtx } from './pui'
 import { ActionSheet, RejectSheet } from './sheets'
@@ -514,6 +514,26 @@ function BonusTab({ ctx }: { ctx: PCtx }) {
                 <span className="t-caption rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-600">숙제 없음</span>
               ) : (
                 <span className="t-caption rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-600">미달성</span>
+              )}
+              {b.result !== 'NO_HOMEWORK' && (
+                <button
+                  className="t-caption min-h-11 px-1 font-semibold text-sky-700"
+                  onClick={async () => {
+                    const pay = b.result !== 'ACHIEVED'
+                    const reason = window.prompt(`${pay ? '보너스를 지급' : '보너스를 회수'}하는 사유를 적어 주세요 (30자 이하)`)
+                    if (!reason?.trim()) return
+                    try {
+                      await http.post(`/api/bonus/periods/${b.id}/override`, { action: pay ? 'PAY' : 'REVOKE', reason: reason.trim().slice(0, 30) })
+                      await loadPeriods()
+                      await app.reloadPoints()
+                      app.say(pay ? '보너스를 지급했어요' : '보너스를 회수했어요')
+                    } catch (e) {
+                      app.say(errText(e))
+                    }
+                  }}
+                >
+                  {b.result === 'ACHIEVED' ? '회수' : '지급'}
+                </button>
               )}
             </li>
           ))}
