@@ -89,6 +89,7 @@ const toHw = (h: ApiHw): Homework => ({
   doneAt: h.status === 'DONE' && h.checkedAt ? isoHm(h.checkedAt) : undefined,
   excluded: h.status === 'EXCLUDED' ? h.excludeReason || '제외' : undefined,
   repeat: !!h.seriesId,
+  seriesId: h.seriesId ?? undefined,
 })
 
 const iconOf = (emoji: string): RewardIconKey => (emoji in REWARD_ICONS ? (emoji as RewardIconKey) : 'game')
@@ -237,15 +238,15 @@ function useAppState() {
   /* ===== 보호자: 불러오기 ===== */
   const fetchRange = useCallback(async (from: string, to: string) => {
     const d = await http.get<{
-      days: { date: string; homeworks: ApiHw[]; cheers: { id: string; message: string; homeworkId: string | null; author: { name: string } }[] }[]
+      days: { date: string; homeworks: ApiHw[]; cheers: { id: string; message: string; homeworkId: string | null; author: { id?: string | null; name: string } }[] }[]
     }>(`/api/homeworks?from=${from}&to=${to}`)
     const hws: Homework[] = []
     const dc: DayCheer[] = []
     for (const day of d.days) {
-      const own = new Map<string, { from: string; text: string }>()
+      const own = new Map<string, { id: string; authorId?: string | null; from: string; text: string }>()
       for (const c of day.cheers) {
-        if (c.homeworkId) own.set(c.homeworkId, { from: c.author.name, text: c.message })
-        else dc.push({ id: c.id, date: day.date, from: c.author.name, text: c.message })
+        if (c.homeworkId) own.set(c.homeworkId, { id: c.id, authorId: c.author.id, from: c.author.name, text: c.message })
+        else dc.push({ id: c.id, date: day.date, from: c.author.name, text: c.message, authorId: c.author.id })
       }
       for (const h of day.homeworks) hws.push({ ...toHw(h), cheer: own.get(h.id) })
     }
@@ -552,6 +553,61 @@ function useAppState() {
       fail(e)
     }
   }
+  /** 반복 숙제의 '이 날짜 이후 모두' 수정 / 삭제 */
+  async function editSeriesFollowing(seriesId: string, fromDate: string, v: { subject: SubjectKey; title: string; amount?: string; stars: number }): Promise<boolean> {
+    try {
+      const subjectId = subjectIds.current[v.subject]
+      if (!subjectId) throw new ApiError(400, 'VALIDATION_ERROR', '과목을 찾을 수 없어요. 다시 시도해 주세요.')
+      await http.patch(`/api/homework-series/${seriesId}`, { scope: 'FOLLOWING', fromDate, subjectId, title: v.title, amount: v.amount ?? '', points: v.stars })
+      await Promise.all([refreshHomework(), loadHome(), loadLedger()])
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
+  async function deleteSeriesFollowing(seriesId: string, fromDate: string): Promise<boolean> {
+    try {
+      await http.del(`/api/homework-series/${seriesId}?scope=FOLLOWING&fromDate=${fromDate}`)
+      await Promise.all([refreshHomework(), loadHome(), loadLedger()])
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
+  /** 칭찬 수정 / 삭제 (작성자만) */
+  async function editCheer(id: string, message: string): Promise<boolean> {
+    try {
+      await http.patch(`/api/cheers/${id}`, { message })
+      await refreshHomework()
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
+  async function deleteCheer(id: string): Promise<boolean> {
+    try {
+      await http.del(`/api/cheers/${id}`)
+      await refreshHomework()
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
+  /** 승인된 교환 취소 (별 복구) */
+  async function cancelApprovedExchange(id: string, reason?: string): Promise<boolean> {
+    try {
+      await http.post(`/api/exchanges/${id}/cancel`, reason ? { reason } : {})
+      await afterExchange()
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
   async function saveReward(r: Omit<Reward, 'id'> & { id?: string }) {
     try {
       const body = { name: r.name, cost: r.stars, emoji: r.icon, description: r.desc ?? '', ...(r.id ? { soldOut: !!r.soldOut } : {}) }
@@ -733,6 +789,25 @@ function useAppState() {
       return null
     }
   }
+  /** 아이: 오늘 숙제 순서 바꾸기 (dir -1 위로, +1 아래로) */
+  async function moveToday(id: string, dir: -1 | 1) {
+    const ids = homework.filter((h) => h.date === TODAY && !h.excluded).map((h) => h.id)
+    const i = ids.indexOf(id)
+    const j = i + dir
+    if (i < 0 || j < 0 || j >= ids.length) return
+    const next = [...ids]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    const prev = homework
+    const byId = new Map(homework.map((h) => [h.id, h]))
+    let k = 0
+    setHomework(homework.map((h) => (h.date === TODAY && !h.excluded ? byId.get(next[k++])! : h)))
+    try {
+      await http.put('/api/child/today/order', { date: TODAY, homeworkIds: next })
+    } catch (e) {
+      setHomework(prev)
+      fail(e, true)
+    }
+  }
   async function cancelExchange(id: string): Promise<boolean> {
     try {
       await http.post(`/api/child/exchanges/${id}/cancel`, {})
@@ -768,6 +843,7 @@ function useAppState() {
   return {
     // 화면 설정·인증
     largeText, setLargeText, parentAuth, setParentAuth, kidAuth, profiles, guardian, familyName, child, setChildInfo, inviteCode, openInvite,
+    editSeriesFollowing, deleteSeriesFollowing, editCheer, deleteCheer, cancelApprovedExchange,
     reloadPoints: async () => { await Promise.all([loadHome(), loadLedger(), loadNotis()]) },
     initParent, initKid, login, signup, acceptInvite, logout, finishOnboarding, kidLogin, kidLogout, goKid, goParent,
     // 데이터
@@ -777,7 +853,7 @@ function useAppState() {
     // 동작
     notice, clearNotice, say, ensureRange,
     kidToggle, parentSetCheck, excludeHomework, addHomework, editHomework, deleteHomework, loadSubjects, setSubjectHidden, activeSubjects, addSeries, copyWeek, addCheer,
-    requestExchange, cancelExchange, approveExchange, rejectExchange, deliverExchange, saveReward, deleteReward,
+    requestExchange, cancelExchange, moveToday, approveExchange, rejectExchange, deliverExchange, saveReward, deleteReward,
     adjustPoints, setBonus, markNotisRead, markNewsRead,
   }
 }

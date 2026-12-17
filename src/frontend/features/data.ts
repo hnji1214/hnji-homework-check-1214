@@ -102,7 +102,8 @@ export type Homework = {
   doneAt?: string
   excluded?: string
   repeat?: boolean
-  cheer?: { from: string; text: string }
+  seriesId?: string
+  cheer?: { id?: string; authorId?: string | null; from: string; text: string }
   note?: { from: string; text: string; kind: 'done' | 'redo' }
 }
 export type Reward = { id: string; name: string; stars: number; icon: RewardIconKey; soldOut?: boolean; desc?: string }
@@ -131,7 +132,7 @@ export type Ledger = {
 export type Noti = { id: string; text: string; time: string; unread: boolean; to: 'exchange' | 'bonus' | 'family' | 'checks' }
 export type NewsKind = 'heart' | 'gift' | 'star' | 'pencil'
 export type News = { id: string; kind: NewsKind; text: string; sub?: string; unread: boolean }
-export type DayCheer = { id: string; date: string; from: string; text: string }
+export type DayCheer = { id: string; date: string; from: string; text: string; authorId?: string | null }
 
 /* ---------- API 응답 변환 보조 ---------- */
 const NAME_TO_SUBJECT: Record<string, SubjectKey> = {

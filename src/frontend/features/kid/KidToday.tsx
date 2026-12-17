@@ -8,7 +8,7 @@ import { HomeworkCard } from './parts'
 import type { KidScreen } from './KidApp'
 
 export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HTMLElement) => void; go: (s: KidScreen) => void }) {
-  const { homework, week, bonusProg, kidWeek, streak } = useApp()
+  const { homework, week, bonusProg, kidWeek, streak, moveToday } = useApp()
   const [openUpcoming, setOpenUpcoming] = useState(false)
 
   const todays = homework.filter((h) => h.date === TODAY && !h.excluded)
@@ -87,7 +87,7 @@ export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HT
       {todays.length > 0 ? (
         <div className="space-y-4">
           {todays.map((h) => (
-            <HomeworkCard key={h.id} h={h} onCheck={onCheck} />
+            <HomeworkCard key={h.id} h={h} onCheck={onCheck} onMove={todays.length > 1 ? (d) => void moveToday(h.id, d) : undefined} />
           ))}
         </div>
       ) : (

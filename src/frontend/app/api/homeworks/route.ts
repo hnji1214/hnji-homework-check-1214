@@ -33,7 +33,7 @@ export const GET = api('guardian', async (c) => {
       ${subjectId ? q`and h.subject_id = ${subjectId}` : q``}
     order by h.due_date, h.sort_order, h.created_at`
   const cheers = await q`
-    select ch.id, ch.message, ch.author_name, ch.target_type, ch.homework_id,
+    select ch.id, ch.message, ch.author_name, ch.author_guardian_id, ch.target_type, ch.homework_id,
            coalesce(ch.cheer_date, hw.due_date) as day
     from cheers ch left join homeworks hw on hw.id = ch.homework_id
     where ch.family_id = ${c.familyId} and coalesce(ch.cheer_date, hw.due_date) between ${from} and ${to}`
@@ -50,7 +50,7 @@ export const GET = api('guardian', async (c) => {
       done: list.filter((r) => r.status === 'DONE').length,
       excluded: list.filter((r) => r.status === 'EXCLUDED').length,
       homeworks: list.map(serializeHomework),
-      cheers: cheers.filter((x) => x.day === date).map((x) => ({ id: x.id, message: x.message, homeworkId: x.homeworkId ?? null, author: { name: x.authorName } })),
+      cheers: cheers.filter((x) => x.day === date).map((x) => ({ id: x.id, message: x.message, homeworkId: x.homeworkId ?? null, author: { id: x.authorGuardianId ?? null, name: x.authorName } })),
     }
   })
   return ok({ from, to, days, judgedPeriods: judged.map((p) => ({ id: p.id, start: p.periodStart, end: p.periodEnd })) })

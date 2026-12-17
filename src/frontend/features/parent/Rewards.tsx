@@ -166,7 +166,18 @@ function ExchangeTab({ ctx }: { ctx: PCtx }) {
                       <StarCount n={e.stars} />
                     </div>
                     <Btn
+                      variant="subtle"
                       className="mt-3 w-full"
+                      onClick={async () => {
+                        const reason = window.prompt('승인을 취소하고 별을 돌려줄까요? 사유를 적어 주세요 (선택, 30자 이하)')
+                        if (reason === null) return
+                        if (await app.cancelApprovedExchange(e.id, reason.trim().slice(0, 30) || undefined)) ctx.toast('취소했어요. 별을 돌려줬어요')
+                      }}
+                    >
+                      승인 취소 (별 돌려주기)
+                    </Btn>
+                    <Btn
+                      className="mt-2 w-full"
                       onClick={async () => {
                         await app.deliverExchange(e.id)
                         ctx.toast(`줬어요. ${app.child.name} 화면에 "받았어!"로 보여요`)
@@ -515,6 +526,22 @@ function BonusTab({ ctx }: { ctx: PCtx }) {
               ) : (
                 <span className="t-caption rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-600">미달성</span>
               )}
+              <button
+                className="t-caption min-h-11 px-1 font-semibold text-gray-600"
+                onClick={async () => {
+                  if (!window.confirm('지금 숙제 기록으로 이 기간을 다시 판정할까요?')) return
+                  try {
+                    const r = await http.post<{ changed: boolean }>(`/api/bonus/periods/${b.id}/rejudge`)
+                    await loadPeriods()
+                    await app.reloadPoints()
+                    app.say(r.changed ? '다시 판정했어요. 결과가 바뀌었어요' : '다시 판정했어요. 결과는 그대로예요')
+                  } catch (e) {
+                    app.say(errText(e))
+                  }
+                }}
+              >
+                재판정
+              </button>
               {b.result !== 'NO_HOMEWORK' && (
                 <button
                   className="t-caption min-h-11 px-1 font-semibold text-sky-700"

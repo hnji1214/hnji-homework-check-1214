@@ -1,5 +1,5 @@
 "use client"
-import { Check, Heart, PencilLine } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Heart, PencilLine } from 'lucide-react'
 import { SUBJECTS, wd, type Homework } from '../data'
 import { StarShape, SubjectIcon, cx } from '../shared/ui'
 
@@ -51,10 +51,12 @@ export function HomeworkCard({
   h,
   onCheck,
   showDate,
+  onMove,
 }: {
   h: Homework
   onCheck: (id: string, el: HTMLElement) => void
   showDate?: boolean
+  onMove?: (dir: -1 | 1) => void
 }) {
   const s = SUBJECTS[h.subject]
   return (
@@ -93,6 +95,16 @@ export function HomeworkCard({
           <span className="kid-label flex shrink-0 items-center gap-1 text-done-text">다 했어!</span>
         ) : (
           <StarPill n={h.stars} />
+        )}
+        {onMove && !h.done && (
+          <div className="flex shrink-0 flex-col">
+            <button type="button" aria-label="위로 옮기기" onClick={() => onMove(-1)} className="flex h-7 w-9 items-center justify-center rounded-md text-gray-500 active:bg-gray-100">
+              <ChevronUp size={20} />
+            </button>
+            <button type="button" aria-label="아래로 옮기기" onClick={() => onMove(1)} className="flex h-7 w-9 items-center justify-center rounded-md text-gray-500 active:bg-gray-100">
+              <ChevronDown size={20} />
+            </button>
+          </div>
         )}
       </div>
       {h.note && (

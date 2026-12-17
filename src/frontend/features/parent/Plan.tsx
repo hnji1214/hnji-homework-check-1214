@@ -22,6 +22,32 @@ import { Sheet, StarShape, SubjectIcon, Switch, cx } from '../shared/ui'
 import { Btn, Card, Chip, Label, PHeader, Segmented, Stepper, inputCls, type PCtx } from './pui'
 import { ActionSheet, CheckEditSheet } from './sheets'
 
+/* ---------- 칭찬 수정 / 삭제 (작성자만) ---------- */
+function CheerActions({ id, text }: { id: string; text: string }) {
+  const app = useApp()
+  return (
+    <span className="ml-auto flex shrink-0 gap-2">
+      <button
+        className="t-caption min-h-8 font-semibold text-sky-700"
+        onClick={async () => {
+          const m = window.prompt('칭찬을 고쳐 주세요 (100자 이하)', text)
+          if (m?.trim() && m.trim() !== text) await app.editCheer(id, m.trim())
+        }}
+      >
+        수정
+      </button>
+      <button
+        className="t-caption min-h-8 font-semibold text-gray-600"
+        onClick={async () => {
+          if (window.confirm('칭찬을 지울까요? 아이 화면에서도 사라져요.')) await app.deleteCheer(id)
+        }}
+      >
+        삭제
+      </button>
+    </span>
+  )
+}
+
 /* ---------- 숙제 수정 / 이력 ---------- */
 function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose: () => void; onDone: (msg: string) => void }) {
   const app = useApp()
@@ -31,8 +57,10 @@ function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose
   const [date, setDate] = useState(TODAY)
   const [stars, setStars] = useState(1)
   const [busy, setBusy] = useState(false)
+  const [scope, setScope] = useState<'ONE' | 'FOLLOWING'>('ONE')
   useEffect(() => {
     if (!h) return
+    setScope('ONE')
     setSubject(h.subject)
     setTitle(h.title)
     setAmount(h.amount ?? '')
@@ -55,7 +83,7 @@ function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose
             onClick={async () => {
               if (!h || !window.confirm('이 숙제를 삭제할까요?')) return
               setBusy(true)
-              const ok = await app.deleteHomework(h.id)
+              const ok = h.seriesId && scope === 'FOLLOWING' ? await app.deleteSeriesFollowing(h.seriesId, h.date) : await app.deleteHomework(h.id)
               setBusy(false)
               if (ok) onDone('숙제를 삭제했어요')
             }}
@@ -69,7 +97,8 @@ function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose
             onClick={async () => {
               if (!h) return
               setBusy(true)
-              const ok = await app.editHomework(h.id, { subject, title: title.trim(), amount: amount.trim() || undefined, date, stars })
+              const body = { subject, title: title.trim(), amount: amount.trim() || undefined, stars }
+              const ok = h.seriesId && scope === 'FOLLOWING' ? await app.editSeriesFollowing(h.seriesId, h.date, body) : await app.editHomework(h.id, { ...body, date })
               setBusy(false)
               if (ok) onDone('숙제를 고쳤어요')
             }}
@@ -80,6 +109,20 @@ function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose
       }
     >
       <div className="space-y-4">
+        {h?.seriesId && (
+          <div>
+            <Label>반복 숙제예요. 어디까지 바꿀까요?</Label>
+            <div className="flex gap-2">
+              <Chip selected={scope === 'ONE'} onClick={() => setScope('ONE')}>
+                이 날만
+              </Chip>
+              <Chip selected={scope === 'FOLLOWING'} onClick={() => setScope('FOLLOWING')}>
+                이 날 이후 모두
+              </Chip>
+            </div>
+            {scope === 'FOLLOWING' && <p className="t-caption mt-1 text-gray-600">완료한 숙제는 그대로 두고, 아직 안 한 숙제만 바꿔요 (삭제도 같아요)</p>}
+          </div>
+        )}
         <div>
           <Label>과목</Label>
           <div className="flex flex-wrap gap-2">
@@ -100,7 +143,7 @@ function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose
         </div>
         <div>
           <Label>마감일</Label>
-          <input type="date" value={date} disabled={locked} onChange={(e) => e.target.value && setDate(e.target.value)} className={inputCls} />
+          <input type="date" value={date} disabled={locked || scope === 'FOLLOWING'} onChange={(e) => e.target.value && setDate(e.target.value)} className={inputCls} />
           {locked && <p className="t-caption mt-1 text-gray-600">완료·제외된 숙제의 날짜는 바꿀 수 없어요</p>}
         </div>
         <div>
@@ -756,6 +799,7 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
                 {h.cheer && (
                   <p className="t-caption mt-1.5 flex items-center gap-1 rounded-[8px] bg-star-100 px-2.5 py-1.5 text-gray-800">
                     <Heart size={13} className="text-[#B5316F]" fill="#B5316F" /> {h.cheer.from}: {h.cheer.text}
+                    {h.cheer.id && h.cheer.authorId === app.guardian?.id && <CheerActions id={h.cheer.id} text={h.cheer.text} />}
                   </p>
                 )}
                 {h.done && !h.cheer && (
@@ -776,6 +820,7 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
               <p key={c.id} className="t-body flex items-center gap-2 text-gray-800">
                 <Heart size={16} className="text-[#B5316F]" fill="#B5316F" />
                 <b className="font-semibold">{c.from}:</b> {c.text}
+                {c.authorId === app.guardian?.id && <CheerActions id={c.id} text={c.text} />}
               </p>
             ))}
             <Btn variant="ghost" size="sm" className="-ml-2" onClick={() => ctx.openCheer({ date, label: longDate(date) })}>
