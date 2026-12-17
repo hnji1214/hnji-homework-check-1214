@@ -1,10 +1,12 @@
 "use client"
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { Bell, BookOpen, Gift, LogOut, Sun } from 'lucide-react'
+import { Bell, BookOpen, Gift, LogOut, Sun, Volume2, VolumeX } from 'lucide-react'
 import { useApp } from '../store'
 import { ScaleContext } from '../shared/frame'
 import { Mascot, StarShape, Toast, cx } from '../shared/ui'
 import { Avatar } from '../shared/avatars'
+import { Burst, Confetti } from '../shared/Burst'
+import { haptic, playSound, setSoundOn, soundOn } from '../shared/fx'
 import KidToday from './KidToday'
 import KidShop from './KidShop'
 import KidLogin from './KidLogin'
@@ -23,6 +25,9 @@ export default function KidApp() {
   const [bumpKey, setBumpKey] = useState(0)
   const [praise, setPraise] = useState<string | null>(null)
   const [celebrate, setCelebrate] = useState(false)
+  const [burst, setBurst] = useState<{ key: number; x: number; y: number; stars: number } | null>(null)
+  const [sound, setSound] = useState(true)
+  useEffect(() => setSound(soundOn()), [])
   const [toast, setToast] = useState<string | null>(null)
   const praiseTimer = useRef<number>(0)
 
@@ -54,8 +59,12 @@ export default function KidApp() {
     if (!h) return
     const checking = !h.done
     const request = app.kidToggle(id) // 화면은 바로 바뀌고, 결과는 서버 응답으로 맞춘다
-    if (!checking) return // 해제는 조용히
-    if (navigator.vibrate) navigator.vibrate(10)
+    if (!checking) {
+      playSound('undo') // 해제는 조용히
+      return
+    }
+    haptic(12)
+    playSound('pop')
     const root = rootRef.current?.getBoundingClientRect()
     const badge = badgeRef.current?.getBoundingClientRect()
     const a = el.getBoundingClientRect()
@@ -65,6 +74,8 @@ export default function KidApp() {
       const bx = (badge.left + 22 - root.left) / scale
       const by = (badge.top + badge.height / 2 - root.top) / scale
       setFly({ key: Date.now(), x, y, dx: bx - x, dy: by - y })
+      setBurst({ key: Date.now(), x, y, stars: h.stars })
+      setTimeout(() => setBurst(null), 1000)
       setTimeout(() => {
         setFly(null)
         setBumpKey((k) => k + 1)
@@ -75,7 +86,12 @@ export default function KidApp() {
       setPraise(res.praise ?? `잘했어! 별 ${h.stars}개 받았어`)
       clearTimeout(praiseTimer.current)
       praiseTimer.current = window.setTimeout(() => setPraise(null), 1600)
-      if (res.allDone) setTimeout(() => setCelebrate(true), 700)
+      if (res.allDone)
+        setTimeout(() => {
+          setCelebrate(true)
+          haptic([30, 40, 30, 40, 60])
+          playSound('fanfare')
+        }, 700)
     })
   }
 
@@ -106,6 +122,19 @@ export default function KidApp() {
               <StarShape size={26} fill="#fff" stroke="#3D2E00" strokeWidth={1.4} />
               {app.available}
             </span>
+          </button>
+          <button
+            onClick={() => {
+              const next = !sound
+              setSound(next)
+              setSoundOn(next)
+              if (next) playSound('coin')
+            }}
+            aria-label={sound ? '소리 끄기' : '소리 켜기'}
+            aria-pressed={sound}
+            className="flex h-14 w-14 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100"
+          >
+            {sound ? <Volume2 size={28} /> : <VolumeX size={28} />}
           </button>
           <button onClick={() => go('news')} aria-label={`새 소식 ${unreadNews}개`} className="relative flex h-14 w-14 items-center justify-center rounded-full text-gray-800 hover:bg-gray-100">
             <Bell size={30} />
@@ -185,9 +214,11 @@ export default function KidApp() {
         </span>
       )}
 
+      {burst && <Burst key={burst.key} x={burst.x} y={burst.y} stars={burst.stars} />}
+
       {praise && (
         <div role="status" className="anim-toast kid-card absolute bottom-[100px] left-1/2 z-40 flex items-center gap-3 rounded-full bg-gray-800 py-3 pr-6 pl-3 whitespace-nowrap text-white shadow-pop">
-          <Mascot size={40} mood="cheer" />
+          <Mascot size={40} mood="cheer" className="anim-wiggle" />
           {praise}
         </div>
       )}
@@ -198,6 +229,7 @@ export default function KidApp() {
           className="anim-fade absolute inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-[rgba(255,249,236,0.94)]"
           aria-label="축하 닫기"
         >
+          <Confetti />
           <div className="relative">
             {Array.from({ length: 12 }, (_, i) => {
               const ang = (i / 12) * Math.PI * 2

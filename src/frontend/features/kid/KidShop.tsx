@@ -1,4 +1,5 @@
 "use client"
+import { haptic, playSound } from '../shared/fx'
 import { useState } from 'react'
 import { Hourglass, PartyPopper } from 'lucide-react'
 import { useApp } from '../store'
@@ -115,7 +116,11 @@ export default function KidShop({ toast }: { toast: (t: string) => void }) {
                   const id = confirm.id
                   setConfirm(null)
                   const msg = await requestExchange(id)
-                  if (msg) toast(msg)
+                  if (msg) {
+                    playSound('coin')
+                    haptic(15)
+                    toast(msg)
+                  }
                 }}
               >
                 응, 바꿀래!

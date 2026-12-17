@@ -1,4 +1,5 @@
 "use client"
+import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronUp, Heart, PencilLine } from 'lucide-react'
 import { SUBJECTS, wd, type Homework } from '../data'
 import { StarShape, SubjectIcon, cx } from '../shared/ui'
@@ -59,11 +60,24 @@ export function HomeworkCard({
   onMove?: (dir: -1 | 1) => void
 }) {
   const s = SUBJECTS[h.subject]
+  // 아직 -> 다 했어로 바뀐 순간에만 반짝 효과를 낸다 (화면에 처음 나타날 때는 제외)
+  const prev = useRef(h.done)
+  const [just, setJust] = useState(false)
+  useEffect(() => {
+    if (!prev.current && h.done) {
+      setJust(true)
+      const t = setTimeout(() => setJust(false), 700)
+      prev.current = h.done
+      return () => clearTimeout(t)
+    }
+    prev.current = h.done
+  }, [h.done])
   return (
     <div
       className={cx(
         'rounded-[20px] p-5 shadow-card transition-colors duration-300',
         h.done ? 'bg-done-bg' : 'bg-white',
+        just && 'anim-card-pulse',
       )}
     >
       <div className="flex min-h-12 items-center gap-4">
@@ -72,7 +86,7 @@ export function HomeworkCard({
           aria-pressed={h.done}
           aria-label={`${h.title}, ${h.done ? '다 했어. 누르면 아직이야로 바뀌어' : '아직 안 했어. 누르면 다 했어로 바뀌어'}`}
           onClick={(e) => onCheck(h.id, e.currentTarget)}
-          className="-m-2 flex h-14 w-14 shrink-0 items-center justify-center rounded-full transition-transform duration-100 active:scale-90"
+          className="relative -m-2 flex h-14 w-14 shrink-0 items-center justify-center rounded-full transition-transform duration-100 active:scale-90"
         >
           <span
             className={cx(
@@ -80,12 +94,13 @@ export function HomeworkCard({
               h.done ? 'bg-done-fill' : 'border-[3px] border-gray-400 bg-white hover:border-gray-500',
             )}
           >
-            {h.done && <Check size={26} color="#fff" strokeWidth={3.5} />}
+            {h.done && <Check size={26} color="#fff" strokeWidth={3.5} className={cx(just && 'anim-check-pop')} />}
           </span>
+          {just && <span className="anim-ring pointer-events-none absolute h-10 w-10 rounded-full border-4 border-done-fill" aria-hidden />}
         </button>
         <SubjectIcon subject={h.subject} size={48} />
         <div className="min-w-0 flex-1">
-          <div className="kid-card truncate text-gray-800">{h.title}</div>
+          <div className={cx('kid-card truncate transition-colors duration-300', h.done ? 'text-gray-500 line-through decoration-done-fill decoration-[3px]' : 'text-gray-800')}>{h.title}</div>
           <div className="kid-body text-gray-600">
             {showDate && <span className="font-bold text-sky-700">{wd(h.date)}요일 · </span>}
             {[s.name, h.amount].filter(Boolean).join(' · ')}
@@ -117,9 +132,9 @@ export function HomeworkCard({
         </div>
       )}
       {h.cheer && (
-        <div className="kid-body relative mt-3 ml-[68px] flex gap-2 rounded-[16px] bg-star-100 px-4 py-3 text-gray-800">
+        <div className="anim-pop kid-body relative mt-3 ml-[68px] flex gap-2 rounded-[16px] bg-star-100 px-4 py-3 text-gray-800">
           <span className="absolute -top-1.5 left-6 h-3 w-3 rotate-45 bg-star-100" />
-          <Heart size={22} className="relative mt-[3px] shrink-0 text-[#B5316F]" fill="#B5316F" />
+          <Heart size={22} className="anim-heartbeat relative mt-[3px] shrink-0 text-[#B5316F]" fill="#B5316F" />
           <span className="relative">
             <b className="font-bold">{h.cheer.from}:</b> {h.cheer.text}
           </span>

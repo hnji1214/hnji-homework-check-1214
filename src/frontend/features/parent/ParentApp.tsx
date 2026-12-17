@@ -1,6 +1,7 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BarChart2, CalendarDays, Gift, Home as HomeIcon, Menu } from 'lucide-react'
+import { HeartRain } from '../shared/Burst'
 import { useApp } from '../store'
 import { Toast, cx } from '../shared/ui'
 import type { CheerTarget, PCtx, PScreen } from './pui'
@@ -24,6 +25,7 @@ export default function ParentApp({ inviteCode }: { inviteCode?: string } = {}) 
   const [stack, setStack] = useState<PScreen[]>([{ id: 'home' }])
   const [toast, setToast] = useState<string | null>(null)
   const [cheer, setCheer] = useState<CheerTarget | null>(null)
+  const [hearts, setHearts] = useState(0)
   const mainRef = useRef<HTMLDivElement>(null)
   const screen = stack[stack.length - 1]
   const clearToast = useCallback(() => setToast(null), [])
@@ -111,7 +113,12 @@ export default function ParentApp({ inviteCode }: { inviteCode?: string } = {}) 
         </nav>
       )}
 
-      <CheerSheet target={cheer} onClose={() => setCheer(null)} onSent={() => ctx.toast(`칭찬을 보냈어요. ${app.child.name} 화면에 바로 보여요`)} />
+      <CheerSheet target={cheer} onClose={() => setCheer(null)} onSent={() => {
+          setHearts(Date.now())
+          setTimeout(() => setHearts(0), 1900)
+          ctx.toast(`칭찬을 보냈어요. ${app.child.name} 화면에 바로 보여요`)
+        }} />
+      {hearts > 0 && <HeartRain key={hearts} />}
       <Toast text={toast} onDone={clearToast} bottom={hideTabs ? 32 : 100} />
     </div>
   )
