@@ -19,7 +19,35 @@ export class ApiError extends Error {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
+/* 저장 중 표시용: 진행 중인 쓰기(POST/PUT/PATCH/DELETE) 요청 수 */
+let pending = 0
+let lastWriteAt = 0
+const listeners = new Set<(n: number) => void>()
+export const subscribePending = (fn: (n: number) => void) => {
+  listeners.add(fn)
+  return () => {
+    listeners.delete(fn)
+  }
+}
+const bump = (d: number) => {
+  pending += d
+  listeners.forEach((f) => f(pending))
+}
+
 async function call<T>(method: Method, url: string, body?: unknown): Promise<T> {
+  // 쓰기 직후 3초 안의 조회(화면 갱신)도 '반영 중'으로 함께 보여 준다
+  const track = method !== 'GET' || pending > 0 || Date.now() - lastWriteAt < 3000
+  if (!track) return run<T>(method, url, body)
+  bump(1)
+  try {
+    return await run<T>(method, url, body)
+  } finally {
+    if (method !== 'GET') lastWriteAt = Date.now()
+    bump(-1)
+  }
+}
+
+async function run<T>(method: Method, url: string, body?: unknown): Promise<T> {
   let res: Response
   try {
     res = await fetch(url, {

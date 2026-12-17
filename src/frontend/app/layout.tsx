@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { AppProvider } from '@/features/store';
+import SavingBar from '@/features/shared/SavingBar';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -18,7 +19,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ko">
       <body className="font-parent bg-gray-50 text-gray-800">
-        <AppProvider>{children}</AppProvider>
+        <AppProvider>
+          <SavingBar />
+          {children}
+        </AppProvider>
       </body>
     </html>
   );
