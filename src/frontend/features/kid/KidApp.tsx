@@ -111,17 +111,17 @@ export default function KidApp() {
   return (
     <div ref={rootRef} className="font-kid relative flex h-full flex-col bg-kidbg text-gray-800">
       {withHeader ? (
-        <header className="flex h-[72px] shrink-0 items-center gap-3 bg-white px-6">
+        <header className="flex h-[72px] shrink-0 items-center gap-3 bg-white px-5">
           <Avatar k={app.child.avatar} size={48} />
           <span className="kid-card flex-1 text-gray-800">{app.child.name}</span>
           <button
             ref={badgeRef}
             onClick={() => go('records')}
             aria-label={`내 별 ${app.available}개`}
-            className="kid-label tnum flex h-11 items-center gap-1.5 rounded-full bg-star-500 pr-4 pl-2.5 text-star-ink transition-transform active:scale-95"
+            className="kid-label tnum flex h-11 items-center gap-1.5 rounded-full bg-star-100 pr-4 pl-2.5 text-star-700 transition-transform active:scale-95"
           >
             <span key={bumpKey} className={cx('flex items-center gap-1.5', bumpKey > 0 && 'anim-bump')}>
-              <StarShape size={26} fill="#fff" stroke="#3D2E00" strokeWidth={1.4} />
+              <StarShape size={26} />
               {app.available}
             </span>
           </button>
@@ -141,7 +141,7 @@ export default function KidApp() {
           <button onClick={() => go('news')} aria-label={`새 소식 ${unreadNews}개`} className="relative flex h-14 w-14 items-center justify-center rounded-full text-gray-800 hover:bg-gray-100">
             <Bell size={30} />
             {unreadNews > 0 && (
-              <span className="t-badge absolute top-2 right-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-700 px-1 text-white">
+              <span className="t-badge absolute top-2 right-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-kp-500 px-1 text-white">
                 {unreadNews > 9 ? '9+' : unreadNews}
               </span>
             )}
@@ -164,7 +164,7 @@ export default function KidApp() {
       <PullIndicator pull={pull} refreshing={refreshing} top={withHeader ? 80 : 64} kid />
 
       <main ref={mainRef} className="no-scrollbar flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[720px] px-8 pt-6 pb-10">
+        <div className="mx-auto max-w-[720px] px-6 pt-4 pb-10">
           {screen === 'today' && <KidToday onCheck={onCheck} go={go} />}
           {screen === 'shop' && <KidShop toast={setToast} />}
           {screen === 'records' && <KidRecords go={go} />}
@@ -173,7 +173,7 @@ export default function KidApp() {
         </div>
       </main>
 
-      <nav className="flex h-20 shrink-0 items-center justify-around border-t border-gray-200 bg-white px-6" aria-label="아이 메뉴">
+      <nav className="flex h-20 shrink-0 items-center justify-around border-t border-kline bg-white px-4" aria-label="아이 메뉴">
         {(
           [
             { id: 'today', label: '오늘', icon: Sun },
@@ -189,11 +189,11 @@ export default function KidApp() {
               onClick={() => go(t.id)}
               aria-current={active ? 'page' : undefined}
               className={cx(
-                'kid-label flex h-14 min-w-[168px] items-center justify-center gap-2 rounded-full px-6 transition-colors duration-200',
-                active ? 'bg-star-500 text-star-ink' : 'text-gray-600 hover:bg-gray-50',
+                'kid-label flex h-14 min-w-[120px] flex-col items-center justify-center gap-0.5 rounded-2xl px-5 text-[14px] transition-colors duration-200',
+                active ? 'bg-kp-50 text-kp-600' : 'text-gray-400 hover:bg-gray-50',
               )}
             >
-              <Icon size={30} strokeWidth={2.2} /> {t.label}
+              <Icon size={26} strokeWidth={2.2} /> {t.label}
             </button>
           )
         })}

@@ -1,5 +1,5 @@
 "use client"
-import { BearAvatar } from './ui'
+import { BearAvatar, Gloss } from './ui'
 
 export type AvatarKey = 'bear' | 'rabbit' | 'cat' | 'dog' | 'penguin' | 'fox' | 'lion' | 'panda' | 'dino' | 'robot' | 'star' | 'flower'
 export const AVATARS: { key: AvatarKey; name: string }[] = [
@@ -20,8 +20,10 @@ export const AVATARS: { key: AvatarKey; name: string }[] = [
 const INK = '#3D2E00'
 const Eyes = ({ y = 33, gap = 7, c = INK }: { y?: number; gap?: number; c?: string }) => (
   <>
-    <circle cx={32 - gap} cy={y} r="2.4" fill={c} />
-    <circle cx={32 + gap} cy={y} r="2.4" fill={c} />
+    <circle cx={32 - gap} cy={y} r="2.7" fill={c} />
+    <circle cx={32 + gap} cy={y} r="2.7" fill={c} />
+    <circle cx={32 - gap + 0.9} cy={y - 1} r="0.9" fill="#fff" />
+    <circle cx={32 + gap + 0.9} cy={y - 1} r="0.9" fill="#fff" />
   </>
 )
 const Smile = ({ y = 41 }: { y?: number }) => <path d={`M28.5 ${y} Q32 ${y + 3} 35.5 ${y}`} stroke={INK} strokeWidth="1.8" fill="none" strokeLinecap="round" />
@@ -141,6 +143,7 @@ export function Avatar({ k, size = 48 }: { k: AvatarKey; size?: number }) {
           <Eyes y={30} gap={4} /> <Smile y={34} />
         </g>
       )}
+      <Gloss />
     </svg>
   )
 }

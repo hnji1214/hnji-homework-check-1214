@@ -72,7 +72,7 @@ export default function KidLogin() {
               <button
                 key={p.id}
                 onClick={() => setSel(p)}
-                className="flex h-[240px] w-[220px] flex-col items-center justify-center gap-4 rounded-[28px] bg-white shadow-card ring-star-500 transition-all hover:ring-4 active:scale-[0.97]"
+                className="flex h-[240px] w-[220px] flex-col items-center justify-center gap-4 rounded-[28px] bg-kcard ring-kp-500 transition-all hover:ring-4 active:scale-[0.97]"
               >
                 <Avatar k={p.avatar} size={128} />
                 <span className="kid-title text-gray-800">{p.name}</span>
@@ -113,7 +113,7 @@ export default function KidLogin() {
                   onClick={() => (k === 'del' ? setPin((p) => p.slice(0, -1)) : void press(k))}
                   aria-label={k === 'del' ? '지우기' : k}
                   className={cx(
-                    'flex h-[76px] w-[76px] items-center justify-center rounded-full bg-white text-gray-800 shadow-card transition-transform duration-100 active:scale-90 active:bg-star-100',
+                    'flex h-[76px] w-[76px] items-center justify-center rounded-full bg-kcard text-gray-800 transition-transform duration-100 active:scale-90 active:bg-kp-50',
                     k === 'del' ? 'kid-label' : 'kid-key',
                   )}
                 >

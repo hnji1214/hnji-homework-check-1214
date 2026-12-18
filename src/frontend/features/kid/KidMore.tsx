@@ -17,13 +17,13 @@ export function KidRecords({ go }: { go: (s: KidScreen) => void }) {
   return (
     <div className="space-y-8">
       <section className="space-y-4">
-        <div className="flex items-center gap-4 rounded-[28px] bg-star-100 px-6 py-5">
+        <div className="flex items-center gap-4 rounded-[28px] bg-gradient-to-br from-kp-100 to-kp-50 px-6 py-5">
           <Laurel size={64} />
-          <p className="kid-title text-star-ink">연속 {streak}일째 숙제 완료!</p>
+          <p className="kid-title text-gray-800">연속 {streak}일째 숙제 완료!</p>
         </div>
         <button
           onClick={() => go('weekly')}
-          className="flex min-h-16 w-full items-center gap-4 rounded-[20px] bg-white px-5 py-4 text-left shadow-card transition-transform active:scale-[0.98]"
+          className="flex min-h-16 w-full items-center gap-4 rounded-[28px] bg-kcard px-5 py-4 text-left transition-transform active:scale-[0.98]"
         >
           <Mascot size={48} mood="cheer" />
           <span className="kid-card flex-1 text-gray-800">이번 주 돌아보기 보러 가기</span>
@@ -32,13 +32,13 @@ export function KidRecords({ go }: { go: (s: KidScreen) => void }) {
       </section>
 
       <KidSection title="내가 바꾼 것">
-        <div className="divide-y divide-gray-200 rounded-[20px] bg-white px-5 shadow-card">
+        <div className="divide-y divide-kline rounded-[28px] bg-kcard px-5">
           {exchanges.slice(0, 10).map((e) => {
             const r = allRewards.find((x) => x.id === e.rewardId)
             if (!r) return null
             const status =
               e.status === 'requested'
-                ? { t: '엄마 아빠가 확인 중', c: 'text-sky-700' }
+                ? { t: '엄마 아빠가 확인 중', c: 'text-kp-600' }
                 : e.status === 'approved'
                   ? { t: '곧 받을 수 있어!', c: 'text-done-text' }
                   : e.status === 'delivered'
@@ -65,8 +65,8 @@ export function KidRecords({ go }: { go: (s: KidScreen) => void }) {
             <p className="kid-card text-gray-800">아직 기록이 없어. 오늘 숙제부터 해 볼까?</p>
           </div>
         ) : (
-          <div className="rounded-[20px] bg-white px-5 shadow-card">
-            <ul className="divide-y divide-gray-200">
+          <div className="rounded-[28px] bg-kcard px-5">
+            <ul className="divide-y divide-kline">
               {shown.map((l) => (
                 <li key={l.id} className="flex items-center gap-4 py-4">
                   <span className="kid-body tnum w-12 shrink-0 text-gray-600">{mdShort(l.date)}</span>
@@ -171,7 +171,7 @@ export function KidWeekly() {
         </button>
       </div>
 
-      <section className="flex flex-col items-center gap-2 rounded-[28px] bg-star-100 px-6 py-7 text-center">
+      <section className="flex flex-col items-center gap-2 rounded-[28px] bg-gradient-to-br from-kp-100 to-kp-50 px-6 py-7 text-center">
         <Mascot size={96} mood="celebrate" />
         <p className="kid-display text-gray-800">이번 주 숙제 {done}개 해냈어!</p>
         <p className="kid-body text-gray-800">
@@ -185,14 +185,14 @@ export function KidWeekly() {
           { l: '받은 별', v: stars },
           { l: '받은 칭찬', v: cheers.length },
         ].map((s) => (
-          <div key={s.l} className="rounded-[20px] bg-white p-5 text-center shadow-card">
+          <div key={s.l} className="rounded-[28px] bg-kcard p-5 text-center">
             <p className="kid-body text-gray-600">{s.l}</p>
             <p className="kid-display tnum text-gray-800">{s.v}</p>
           </div>
         ))}
       </div>
 
-      <section className="rounded-[20px] bg-white p-5 shadow-card">
+      <section className="rounded-[28px] bg-kcard p-5">
         <div className="grid grid-cols-7 gap-2">
           {days.map((d) => (
             <div key={d} className="flex flex-col items-center gap-2">
@@ -208,7 +208,7 @@ export function KidWeekly() {
           {bySubject.map(([s, n]) => {
             const sub = SUBJECTS[s as keyof typeof SUBJECTS]
             return (
-              <span key={s} className="kid-label flex h-14 items-center gap-2 rounded-full bg-white pr-5 pl-2 shadow-card" style={{ color: sub.fg }}>
+              <span key={s} className="kid-label flex h-14 items-center gap-2 rounded-full bg-kcard pr-5 pl-2" style={{ color: sub.fg }}>
                 <SubjectIcon subject={s as keyof typeof SUBJECTS} size={40} />
                 {sub.name} <span className="tnum text-gray-800">{n}</span>
               </span>
@@ -220,7 +220,7 @@ export function KidWeekly() {
       <KidSection title="받은 칭찬">
         <div className="space-y-3">
           {cheers.map((c, i) => (
-            <div key={i} className="kid-body flex gap-3 rounded-[16px] bg-white px-5 py-4 text-gray-800 shadow-card">
+            <div key={i} className="kid-body flex gap-3 rounded-[16px] bg-kcard px-5 py-4 text-gray-800">
               <Heart size={22} className="mt-[3px] shrink-0 text-[#B5316F]" fill="#B5316F" />
               <span>
                 <b className="font-bold">{c.from}:</b> {c.text}
@@ -262,7 +262,7 @@ export function KidNews() {
         const ic = NEWS_ICON[n.kind]
         const Icon = ic.icon
         return (
-          <li key={n.id} className={cx('flex items-center gap-4 rounded-[20px] p-5 shadow-card', unreadIds.has(n.id) ? 'bg-white ring-2 ring-star-500' : 'bg-white')}>
+          <li key={n.id} className={cx('flex items-center gap-4 rounded-[28px] p-5', unreadIds.has(n.id) ? 'bg-kcard ring-2 ring-kp-500' : 'bg-kcard')}>
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full" style={{ background: ic.bg }}>
               <Icon size={30} color={ic.fg} fill={n.kind === 'heart' || n.kind === 'star' ? ic.fg : 'none'} />
             </span>
@@ -270,7 +270,7 @@ export function KidNews() {
               <p className="kid-card text-gray-800">{n.text}</p>
               {n.sub && <p className="kid-body text-gray-600">{n.sub}</p>}
             </div>
-            {unreadIds.has(n.id) && <span className="kid-label rounded-full bg-star-500 px-3 py-1 text-star-ink">새 소식</span>}
+            {unreadIds.has(n.id) && <span className="kid-label rounded-full bg-kp-500 px-3 py-1 text-white">새 소식</span>}
           </li>
         )
       })}

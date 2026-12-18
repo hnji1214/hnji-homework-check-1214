@@ -20,7 +20,7 @@ export default function KidShop({ toast }: { toast: (t: string) => void }) {
 
   return (
     <div className="space-y-6">
-      <section className="flex items-center gap-5 rounded-[28px] bg-white p-6 shadow-card">
+      <section className="flex items-center gap-5 rounded-[28px] bg-kcard p-6">
         <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-star-100">
           <StarShape size={52} stroke="#8A5A00" strokeWidth={1} />
         </span>
@@ -32,8 +32,8 @@ export default function KidShop({ toast }: { toast: (t: string) => void }) {
           </p>
         </div>
         {reserved > 0 && (
-          <div className="max-w-[260px] rounded-[16px] bg-sky-50 px-4 py-3">
-            <p className="kid-label text-sky-700">곧 쓸 별 {reserved}개</p>
+          <div className="max-w-[260px] rounded-[16px] bg-kp-50 px-4 py-3">
+            <p className="kid-label text-kp-600">곧 쓸 별 {reserved}개</p>
             <p className="kid-body text-gray-600">{pendingNames.join(', ')} 기다리는 중</p>
           </div>
         )}
@@ -53,7 +53,7 @@ export default function KidShop({ toast }: { toast: (t: string) => void }) {
             return (
               <article
                 key={r.id}
-                className="relative flex min-h-[264px] flex-col items-center gap-3 rounded-[20px] bg-white p-5 text-center shadow-card"
+                className="relative flex min-h-[264px] flex-col items-center gap-3 rounded-[28px] bg-kcard p-5 text-center"
               >
                 <div className={cx('flex flex-col items-center gap-3', r.soldOut && 'opacity-60')}>
                   <RewardIcon icon={r.icon} size={88} />
@@ -65,7 +65,7 @@ export default function KidShop({ toast }: { toast: (t: string) => void }) {
                     <p className="kid-label py-3 text-gray-600">지금은 품절이야</p>
                   ) : pending ? (
                     <div className="space-y-1">
-                      <span className="kid-label flex min-h-14 items-center justify-center gap-2 rounded-[28px] bg-sky-50 text-sky-700">
+                      <span className="kid-label flex min-h-14 items-center justify-center gap-2 rounded-[28px] bg-kp-50 text-kp-600">
                         <Hourglass size={22} /> 엄마 아빠가 확인 중
                       </span>
                       <button

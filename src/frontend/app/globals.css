@@ -1,5 +1,4 @@
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
-@import url('https://hangeul.pstatic.net/hangeul_static/css/nanum-square-round.css');
 @import 'tailwindcss';
 
 /* 디자인 스타일 가이드 10.1 토큰 */
@@ -8,7 +7,14 @@
   --color-star-500: #ffc83d;
   --color-star-700: #8a5a00;
   --color-star-ink: #3d2e00;
-  --color-kidbg: #fff9ec;
+  --color-kidbg: #ffffff;
+  --color-kcard: #f7f7f9;
+  --color-kline: #eeeef2;
+  --color-kp-50: #f3f0ff;
+  --color-kp-100: #e7e0ff;
+  --color-kp-500: #7b5cf5;
+  --color-kp-600: #6a47e6;
+  --color-kp-700: #5b3bd0;
   --color-sky-50: #e3f1fc;
   --color-sky-400: #4da8e8;
   --color-sky-700: #1e6fb8;
@@ -29,7 +35,7 @@
   --color-danger-text: #b42318;
   --color-danger-bg: #fdecea;
 
-  --font-kid: 'NanumSquareRound', 'Pretendard Variable', Pretendard, sans-serif;
+  --font-kid: 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif;
   --font-parent: 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif;
 
   --shadow-card: 0 2px 8px rgba(31, 41, 55, 0.06);

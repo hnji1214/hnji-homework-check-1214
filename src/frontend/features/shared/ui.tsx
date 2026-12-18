@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useId, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { SUBJECTS, REWARD_ICONS, type SubjectKey, type RewardIconKey } from '../data'
 
@@ -53,30 +53,47 @@ export function StarShape({
 }
 
 /* ---------- 과목 아이콘 (연한 원 + 진한 아이콘) ---------- */
+/** 아이콘 원에 쓰는 선명한 색 (글자색 fg 와 별개) */
+const VIVID_SUBJECT: Record<SubjectKey, string> = {
+  korean: '#FF8A3D', math: '#3B82F6', english: '#8B5CF6', science: '#14B8A6', social: '#F5B000', reading: '#EC4899', academy: '#6B7FA3', etc: '#C98B5B',
+}
+const VIVID_REWARD: Record<RewardIconKey, string> = {
+  game: '#8B5CF6', icecream: '#EC4899', movie: '#FF8A3D', dinner: '#C98B5B', park: '#14B8A6', book: '#3B82F6', moon: '#6B7FA3', dice: '#F5B000',
+}
 export function SubjectIcon({ subject, size = 40 }: { subject: SubjectKey; size?: number }) {
-  const s = SUBJECTS[subject]
+  const s = { ...SUBJECTS[subject], fg: VIVID_SUBJECT[subject] }
   const Icon = s.icon
   return (
     <span
       className="inline-flex shrink-0 items-center justify-center rounded-full"
-      style={{ width: size, height: size, background: s.bg, boxShadow: `inset 0 0 0 1.5px ${s.fg}33` }}
+      style={{
+        width: size,
+        height: size,
+        background: `radial-gradient(circle at 30% 24%, ${s.fg}aa 0%, ${s.fg} 62%)`,
+        boxShadow: `inset 0 2px 3px rgba(255,255,255,0.45), inset 0 -3px 5px rgba(0,0,0,0.12), 0 3px 8px ${s.fg}40`,
+      }}
       aria-hidden
     >
-      <Icon size={Math.round(size * 0.55)} color={s.fg} strokeWidth={2.2} />
+      <Icon size={Math.round(size * 0.5)} color="#fff" strokeWidth={2.4} />
     </span>
   )
 }
 
 export function RewardIcon({ icon, size = 80 }: { icon: RewardIconKey; size?: number }) {
-  const r = REWARD_ICONS[icon]
+  const r = { ...REWARD_ICONS[icon], fg: VIVID_REWARD[icon] }
   const Icon = r.icon
   return (
     <span
       className="inline-flex shrink-0 items-center justify-center rounded-full"
-      style={{ width: size, height: size, background: r.bg }}
+      style={{
+        width: size,
+        height: size,
+        background: `radial-gradient(circle at 30% 24%, ${r.fg}aa 0%, ${r.fg} 62%)`,
+        boxShadow: `inset 0 2px 4px rgba(255,255,255,0.45), inset 0 -4px 6px rgba(0,0,0,0.12), 0 4px 12px ${r.fg}40`,
+      }}
       aria-hidden
     >
-      <Icon size={Math.round(size * 0.52)} color={r.fg} strokeWidth={2} />
+      <Icon size={Math.round(size * 0.5)} color="#fff" strokeWidth={2.2} />
     </span>
   )
 }
@@ -130,6 +147,27 @@ export function Mascot({ size = 64, mood = 'hello', className }: { size?: number
 }
 
 /* ---------- 아바타: 곰 ---------- */
+/** 아바타 위에 덧씌우는 입체감(광택 + 아래쪽 은은한 그림자). 원 모양 안에서만 보인다 */
+export function Gloss() {
+  const id = useId().replace(/:/g, '')
+  return (
+    <>
+      <defs>
+        <radialGradient id={`g${id}`} cx="30%" cy="22%" r="75%">
+          <stop offset="0%" stopColor="#fff" stopOpacity="0.62" />
+          <stop offset="45%" stopColor="#fff" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`s${id}`} cx="50%" cy="108%" r="70%">
+          <stop offset="0%" stopColor="#3d2e00" stopOpacity="0.16" />
+          <stop offset="100%" stopColor="#3d2e00" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <circle cx="32" cy="32" r="32" fill={`url(#s${id})`} />
+      <circle cx="32" cy="32" r="32" fill={`url(#g${id})`} />
+    </>
+  )
+}
+
 export function BearAvatar({ size = 48 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>
@@ -146,6 +184,9 @@ export function BearAvatar({ size = 48 }: { size?: number }) {
       <path d="M29 44 Q32 46.5 35 44" stroke="#3D2E00" strokeWidth="1.6" fill="none" strokeLinecap="round" />
       <ellipse cx="21" cy="40" rx="3" ry="2" fill="#F59E42" opacity="0.4" />
       <ellipse cx="43" cy="40" rx="3" ry="2" fill="#F59E42" opacity="0.4" />
+      <circle cx="26" cy="32" r="0.9" fill="#fff" />
+      <circle cx="40" cy="32" r="0.9" fill="#fff" />
+      <Gloss />
     </svg>
   )
 }

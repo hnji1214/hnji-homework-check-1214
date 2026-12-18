@@ -49,8 +49,8 @@ export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HT
       <CheerChat left={left} />
 
       {/* 인사 + 주간 띠 */}
-      <section className="overflow-hidden rounded-[28px] bg-white shadow-card">
-        <div className="flex items-center gap-4 bg-star-100 px-6 py-5">
+      <section className="overflow-hidden rounded-[28px] bg-kcard">
+        <div className="flex items-center gap-4 bg-gradient-to-br from-kp-100 to-kp-50 px-6 py-5">
           <Mascot size={72} mood={left === 0 && todays.length > 0 ? 'celebrate' : 'hello'} className={left === 0 && todays.length > 0 ? 'anim-jump' : ''} />
           <p className="kid-title text-gray-800">{greeting}</p>
         </div>
@@ -64,7 +64,7 @@ export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HT
                 <span
                   className={cx(
                     'kid-label tnum flex h-10 w-10 items-center justify-center rounded-full',
-                    isToday ? 'border-[3px] border-sky-400 font-extrabold text-gray-800' : 'text-gray-600',
+                    isToday ? 'bg-kp-500 font-extrabold text-white' : 'text-gray-600',
                   )}
                   aria-current={isToday ? 'date' : undefined}
                 >
@@ -107,7 +107,7 @@ export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HT
           <button
             onClick={() => setOpenUpcoming((v) => !v)}
             aria-expanded={openUpcoming}
-            className="kid-card flex min-h-14 w-full items-center justify-between rounded-[20px] border-2 border-dashed border-gray-300 bg-white/60 px-5 text-gray-800"
+            className="kid-card flex min-h-14 w-full items-center justify-between rounded-[28px] bg-kcard px-6 text-gray-800"
           >
             미리 해도 돼 ({upcoming.length})
             <ChevronDown size={28} className={cx('text-gray-600 transition-transform duration-200', openUpcoming && 'rotate-180')} />
@@ -124,7 +124,7 @@ export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HT
 
       {/* 보너스 진행 */}
       {bonusOn && (
-        <section className="rounded-[20px] bg-white p-5 shadow-card">
+        <section className="rounded-[28px] bg-kcard p-6">
           <p className="kid-card text-gray-800">{bonusText}</p>
           <div className="mt-3 flex gap-2" role="img" aria-label={`보너스까지 별 7칸 중 ${filled}칸`}>
             {Array.from({ length: 7 }, (_, i) => (
@@ -136,7 +136,7 @@ export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HT
 
       <button
         onClick={() => go('weekly')}
-        className="flex w-full items-center gap-4 rounded-[20px] bg-white p-5 text-left shadow-card transition-transform active:scale-[0.98]"
+        className="flex w-full items-center gap-4 rounded-[28px] bg-kcard p-5 text-left transition-transform active:scale-[0.98]"
       >
         <Mascot size={56} mood="cheer" />
         <span className="flex-1">

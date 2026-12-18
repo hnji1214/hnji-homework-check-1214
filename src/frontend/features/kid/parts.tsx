@@ -36,8 +36,8 @@ export function KidButton({
       onClick={onClick}
       className={cx(
         'kid-label inline-flex min-h-14 items-center justify-center gap-2 rounded-[28px] px-6 transition-transform duration-100 active:scale-[0.96]',
-        variant === 'primary' && 'bg-star-500 text-star-ink hover:brightness-95',
-        variant === 'secondary' && 'border-2 border-gray-200 bg-white text-gray-800 hover:bg-gray-50',
+        variant === 'primary' && 'bg-kp-500 text-white hover:bg-kp-600',
+        variant === 'secondary' && 'bg-kcard text-gray-800 hover:bg-gray-100',
         variant === 'ghost' && 'text-gray-600 hover:bg-gray-100',
         className,
       )}
@@ -75,8 +75,8 @@ export function HomeworkCard({
   return (
     <div
       className={cx(
-        'rounded-[20px] p-5 shadow-card transition-colors duration-300',
-        h.done ? 'bg-done-bg' : 'bg-white',
+        'rounded-[28px] p-5 transition-colors duration-300',
+        h.done ? 'bg-[#EEF8EA]' : 'bg-kcard',
         just && 'anim-card-pulse',
       )}
     >
@@ -91,7 +91,7 @@ export function HomeworkCard({
           <span
             className={cx(
               'flex h-10 w-10 items-center justify-center rounded-full transition-all duration-200',
-              h.done ? 'bg-done-fill' : 'border-[3px] border-gray-400 bg-white hover:border-gray-500',
+              h.done ? 'bg-done-fill' : 'border-[3px] border-gray-300 bg-white hover:border-kp-500',
             )}
           >
             {h.done && <Check size={26} color="#fff" strokeWidth={3.5} className={cx(just && 'anim-check-pop')} />}
@@ -102,7 +102,7 @@ export function HomeworkCard({
         <div className="min-w-0 flex-1">
           <div className={cx('kid-card truncate transition-colors duration-300', h.done ? 'text-gray-500 line-through decoration-done-fill decoration-[3px]' : 'text-gray-800')}>{h.title}</div>
           <div className="kid-body text-gray-600">
-            {showDate && <span className="font-bold text-sky-700">{wd(h.date)}요일 · </span>}
+            {showDate && <span className="font-bold text-kp-600">{wd(h.date)}요일 · </span>}
             {[s.name, h.amount].filter(Boolean).join(' · ')}
           </div>
         </div>
@@ -123,8 +123,8 @@ export function HomeworkCard({
         )}
       </div>
       {h.note && (
-        <div className="kid-body mt-3 ml-[68px] flex gap-2 rounded-[12px] bg-sky-50 px-4 py-3 text-gray-800">
-          <PencilLine size={22} className="mt-[3px] shrink-0 text-sky-700" />
+        <div className="kid-body mt-3 ml-[68px] flex gap-2 rounded-[16px] bg-kp-50 px-4 py-3 text-gray-800">
+          <PencilLine size={22} className="mt-[3px] shrink-0 text-kp-600" />
           <span>
             {h.note.from}가 {h.note.kind === 'redo' ? '다시 보자고 했어' : '완료로 해 줬어'}:{' '}
             <b className="font-bold">"{h.note.text}"</b>
