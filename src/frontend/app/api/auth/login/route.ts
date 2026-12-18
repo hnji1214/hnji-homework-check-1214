@@ -6,6 +6,8 @@ import { hashSecret, verifySecret } from '@/lib/server/auth'
 import { assertNotLimited, hit } from '@/lib/server/rate-limit'
 import { AppError } from '@/lib/shared/errors'
 import { email } from '@/lib/shared/schemas'
+import { deviceFromRequest } from '@/lib/server/session'
+import { COOKIE } from '@/lib/server/auth'
 import { issueParentSession } from '@/lib/server/session-issue'
 
 const schema = z.object({ email, password: z.string({ required_error: '비밀번호를 입력해 주세요.' }).min(1, '비밀번호를 입력해 주세요.') })
@@ -26,6 +28,12 @@ export const POST = api('public', async (c) => {
   }
   if (!g.familyId) {
     return ok({ guardian: { id: g.id, displayName: g.displayName, isOwner: false }, family: null, next: '/login?reason=no-family' })
+  }
+  // 이 브라우저에 다른 가족의 아이 기기 연결이 남아 있으면 해제 (아이 화면에 남의 가족 아이가 나오는 것을 막는다)
+  const dev = await deviceFromRequest(c.req)
+  if (dev && dev.familyId !== g.familyId) {
+    c.clearCookie(COOKIE.device)
+    c.clearCookie(COOKIE.kid)
   }
   await issueParentSession(c, { id: g.id, familyId: g.familyId, sessionVersion: g.sessionVersion })
   return ok({
