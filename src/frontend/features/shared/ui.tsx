@@ -11,10 +11,10 @@ export function cx(...c: (string | false | null | undefined)[]) {
 const STAR_D =
   'M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z'
 
-let halfId = 0
+/** 노란 별 (기분 얼굴과 같은 입체 그라데이션). fill 을 따로 주면 그 색으로 칠한다 */
 export function StarShape({
   size = 20,
-  fill = '#FFC83D',
+  fill,
   stroke = 'none',
   strokeWidth = 1.5,
   variant = 'full',
@@ -27,26 +27,30 @@ export function StarShape({
   variant?: 'full' | 'half' | 'empty'
   className?: string
 }) {
-  const id = `half-${++halfId}`
+  const id = useId().replace(/:/g, '')
+  const paint = fill ?? `url(#sg${id})`
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden>
-      {variant === 'half' && (
-        <defs>
-          <clipPath id={id}>
-            <rect x="0" y="0" width="12" height="24" />
-          </clipPath>
-        </defs>
-      )}
+      <defs>
+        <radialGradient id={`sg${id}`} cx="36%" cy="26%" r="85%">
+          <stop offset="0%" stopColor="#FFF3B0" />
+          <stop offset="55%" stopColor="#FFD34F" />
+          <stop offset="100%" stopColor="#F5A623" />
+        </radialGradient>
+        <clipPath id={`hc${id}`}><rect x="0" y="0" width="12" height="24" /></clipPath>
+      </defs>
       {variant === 'empty' ? (
-        <path d={STAR_D} fill="#fff" stroke="#B5BCC6" strokeWidth={1.8} strokeLinejoin="round" />
+        <path d={STAR_D} fill="#EEF0F4" stroke="#D5DAE2" strokeWidth={1} strokeLinejoin="round" />
       ) : variant === 'half' ? (
         <>
-          <path d={STAR_D} fill="#fff" stroke="#B5BCC6" strokeWidth={1.8} strokeLinejoin="round" />
-          <path d={STAR_D} fill={fill} clipPath={`url(#${id})`} />
-          <path d={STAR_D} fill="none" stroke="#8A5A00" strokeWidth={1.2} strokeLinejoin="round" clipPath={`url(#${id})`} />
+          <path d={STAR_D} fill="#EEF0F4" stroke="#D5DAE2" strokeWidth={1} strokeLinejoin="round" />
+          <path d={STAR_D} fill={paint} clipPath={`url(#hc${id})`} />
         </>
       ) : (
-        <path d={STAR_D} fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round" />
+        <>
+          <path d={STAR_D} fill={paint} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round" />
+          {fill === undefined && <ellipse cx="9.5" cy="7.6" rx="3.6" ry="1.6" fill="#fff" opacity="0.55" transform="rotate(-28 9.5 7.6)" />}
+        </>
       )}
     </svg>
   )
@@ -101,45 +105,51 @@ export function RewardIcon({ icon, size = 80 }: { icon: RewardIconKey; size?: nu
 /* ---------- 마스코트 "숙제별" (6.9) ---------- */
 export type MascotMood = 'hello' | 'cheer' | 'celebrate' | 'rest'
 export function Mascot({ size = 64, mood = 'hello', className }: { size?: number; mood?: MascotMood; className?: string }) {
-  const ink = '#3D2E00'
+  const id = useId().replace(/:/g, '')
+  const ink = '#7A4A1C'
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" className={className} aria-hidden>
-      <ellipse cx="50" cy="95" rx="24" ry="3.5" fill="#3D2E00" opacity="0.08" />
+      <defs>
+        <radialGradient id={`mg${id}`} cx="36%" cy="26%" r="85%">
+          <stop offset="0%" stopColor="#FFF3B0" />
+          <stop offset="55%" stopColor="#FFD34F" />
+          <stop offset="100%" stopColor="#F5A623" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="50" cy="95" rx="24" ry="3.5" fill="#3D2E00" opacity="0.1" />
       {mood === 'celebrate' && (
-        <g stroke={ink} strokeWidth="4" strokeLinecap="round">
+        <g stroke="#FFB020" strokeWidth="4" strokeLinecap="round">
           <path d="M10 30 L4 24" />
           <path d="M90 30 L96 24" />
-          <path d="M50 2 L50 -4" />
+          <path d="M50 4 L50 -2" />
         </g>
       )}
-      <polygon
-        points="50,10 62.9,36.2 91.8,40.4 70.9,60.8 75.9,89.6 50,76 24.1,89.6 29.1,60.8 8.2,40.4 37.1,36.2"
-        fill="#FFC83D"
-        stroke={ink}
-        strokeWidth="5"
-        strokeLinejoin="round"
-      />
-      <ellipse cx="35" cy="62" rx="5" ry="3.2" fill="#F59E42" opacity="0.45" />
-      <ellipse cx="65" cy="62" rx="5" ry="3.2" fill="#F59E42" opacity="0.45" />
+      <g transform="translate(-2 -1) scale(4.33)">
+        <path d={STAR_D} fill={`url(#mg${id})`} stroke="#F5A623" strokeWidth="0.35" strokeLinejoin="round" />
+      </g>
+      <ellipse cx="38" cy="26" rx="14" ry="5.5" fill="#fff" opacity="0.5" transform="rotate(-24 38 26)" />
+      <ellipse cx="33" cy="62" rx="5.5" ry="3.4" fill="#FF9E7A" opacity="0.55" />
+      <ellipse cx="67" cy="62" rx="5.5" ry="3.4" fill="#FF9E7A" opacity="0.55" />
       {mood === 'rest' ? (
         <g stroke={ink} strokeWidth="3" strokeLinecap="round" fill="none">
-          <path d="M38 54 Q42 57 46 54" />
-          <path d="M54 54 Q58 57 62 54" />
+          <path d="M37 54 Q42 58 47 54" />
+          <path d="M53 54 Q58 58 63 54" />
           <path d="M46 64 Q50 66 54 64" />
         </g>
       ) : mood === 'cheer' || mood === 'celebrate' ? (
         <g stroke={ink} strokeWidth="3" strokeLinecap="round" fill="none">
-          <path d="M38 55 Q42 50 46 55" />
-          <path d="M54 55 Q58 50 62 55" />
-          <path d="M43 61 Q50 71 57 61 Z" fill={ink} />
+          <path d="M37 56 Q42 49 47 56" />
+          <path d="M53 56 Q58 49 63 56" />
+          <path d="M42 61 Q50 74 58 61 Z" fill="#7A2E10" stroke="none" />
+          <path d="M46 68 Q50 65 54 68 Q50 71 46 68" fill="#FF7A6B" stroke="none" />
         </g>
       ) : (
         <g>
-          <circle cx="42" cy="54" r="3.4" fill={ink} />
-          <circle cx="58" cy="54" r="3.4" fill={ink} />
-          <circle cx="43" cy="52.8" r="1" fill="#fff" />
-          <circle cx="59" cy="52.8" r="1" fill="#fff" />
-          <path d="M44 62 Q50 68 56 62" stroke={ink} strokeWidth="3" strokeLinecap="round" fill="none" />
+          <circle cx="41" cy="54" r="3.8" fill={ink} />
+          <circle cx="59" cy="54" r="3.8" fill={ink} />
+          <circle cx="42.2" cy="52.6" r="1.2" fill="#fff" />
+          <circle cx="60.2" cy="52.6" r="1.2" fill="#fff" />
+          <path d="M44 62 Q50 68.5 56 62" stroke={ink} strokeWidth="3" strokeLinecap="round" fill="none" />
         </g>
       )}
     </svg>
