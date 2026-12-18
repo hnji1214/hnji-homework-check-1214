@@ -1,5 +1,6 @@
 "use client"
-import { BearAvatar, Gloss } from './ui'
+import { useId } from 'react'
+import { Gloss } from './ui'
 
 export type AvatarKey = 'bear' | 'rabbit' | 'cat' | 'dog' | 'penguin' | 'fox' | 'lion' | 'panda' | 'dino' | 'robot' | 'star' | 'flower'
 export const AVATARS: { key: AvatarKey; name: string }[] = [
@@ -17,130 +18,186 @@ export const AVATARS: { key: AvatarKey; name: string }[] = [
   { key: 'flower', name: '꽃' },
 ]
 
-const INK = '#3D2E00'
-const Eyes = ({ y = 33, gap = 7, c = INK }: { y?: number; gap?: number; c?: string }) => (
-  <>
-    <circle cx={32 - gap} cy={y} r="2.7" fill={c} />
-    <circle cx={32 + gap} cy={y} r="2.7" fill={c} />
-    <circle cx={32 - gap + 0.9} cy={y - 1} r="0.9" fill="#fff" />
-    <circle cx={32 + gap + 0.9} cy={y - 1} r="0.9" fill="#fff" />
-  </>
-)
-const Smile = ({ y = 41 }: { y?: number }) => <path d={`M28.5 ${y} Q32 ${y + 3} 35.5 ${y}`} stroke={INK} strokeWidth="1.8" fill="none" strokeLinecap="round" />
-const Cheeks = ({ y = 39 }: { y?: number }) => (
-  <>
-    <ellipse cx="20" cy={y} rx="3" ry="2" fill="#F59E42" opacity="0.4" />
-    <ellipse cx="44" cy={y} rx="3" ry="2" fill="#F59E42" opacity="0.4" />
-  </>
-)
+const INK = '#7A4A1C'
 
-/** 아바타 12종 (둥근 일러스트) */
+/** 방사형 그라데이션 (밝은 곳 -> 중간 -> 어두운 곳) */
+function G({ id, c }: { id: string; c: [string, string, string] }) {
+  return (
+    <radialGradient id={id} cx="36%" cy="28%" r="85%">
+      <stop offset="0%" stopColor={c[0]} />
+      <stop offset="60%" stopColor={c[1]} />
+      <stop offset="100%" stopColor={c[2]} />
+    </radialGradient>
+  )
+}
+/** 기분 얼굴과 같은 눈·볼·입 */
+function Face({ y = 34, eye = INK, mouth = true, blush = true }: { y?: number; eye?: string; mouth?: boolean; blush?: boolean }) {
+  return (
+    <>
+      <circle cx="24.5" cy={y} r="2.8" fill={eye} />
+      <circle cx="39.5" cy={y} r="2.8" fill={eye} />
+      <circle cx="25.4" cy={y - 1} r="0.95" fill="#fff" />
+      <circle cx="40.4" cy={y - 1} r="0.95" fill="#fff" />
+      {blush && (
+        <>
+          <ellipse cx="18.5" cy={y + 6} rx="3.6" ry="2.3" fill="#FF9E7A" opacity="0.5" />
+          <ellipse cx="45.5" cy={y + 6} rx="3.6" ry="2.3" fill="#FF9E7A" opacity="0.5" />
+        </>
+      )}
+      {mouth && <path d={`M28.5 ${y + 7} Q32 ${y + 11.5} 35.5 ${y + 7}`} stroke={INK} strokeWidth="2.2" fill="none" strokeLinecap="round" />}
+    </>
+  )
+}
+
+/** 아바타 12종 (기분 얼굴과 같은 입체 스타일) */
 export function Avatar({ k, size = 48 }: { k: AvatarKey; size?: number }) {
-  if (k === 'bear') return <BearAvatar size={size} />
+  const id = useId().replace(/:/g, '')
+  const g = (n: string) => `url(#${n}${id})`
   const bg: Record<AvatarKey, string> = {
     bear: '#FFEDDF', rabbit: '#FCE6F0', cat: '#E8ECF2', dog: '#F3E9DF', penguin: '#E3F1FC', fox: '#FFEDDF',
     lion: '#FFF4D6', panda: '#DDF5F2', dino: '#E3F5DC', robot: '#E8ECF2', star: '#FFF4D6', flower: '#FCE6F0',
   }
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>
+      <defs>
+        <G id={`a${id}`} c={['#EDBB84', '#CF8F55', '#A86A36']} />
+        <G id={`b${id}`} c={['#FFFFFF', '#FDEAF2', '#F3C3D8']} />
+        <G id={`c${id}`} c={['#D5DBE6', '#A9B3C2', '#7E8A9E']} />
+        <G id={`d${id}`} c={['#F6D4A6', '#E7B880', '#C89A62']} />
+        <G id={`e${id}`} c={['#6B7A92', '#46526A', '#2B3447']} />
+        <G id={`f${id}`} c={['#FFB067', '#F08A3A', '#D4691F']} />
+        <G id={`g${id}`} c={['#FFE08A', '#F6C25A', '#E3A22F']} />
+        <G id={`h${id}`} c={['#FFFFFF', '#F1F3F7', '#D5DBE5']} />
+        <G id={`i${id}`} c={['#A6E58F', '#6CC05A', '#4BA03C']} />
+        <G id={`j${id}`} c={['#E3EAF4', '#B6C4D8', '#8C9DB5']} />
+        <G id={`k${id}`} c={['#FFE488', '#FFC83D', '#F0A91C']} />
+        <G id={`m${id}`} c={['#FFB0CD', '#F48FB8', '#DE6C9A']} />
+        <G id={`n${id}`} c={['#C98A4A', '#A8672C', '#7E4A1B']} />
+      </defs>
       <circle cx="32" cy="32" r="32" fill={bg[k]} />
+      {k === 'bear' && (
+        <g>
+          <circle cx="16" cy="17" r="8.5" fill={g('n')} /><circle cx="48" cy="17" r="8.5" fill={g('n')} />
+          <circle cx="16" cy="17" r="4" fill="#F2C9A0" /><circle cx="48" cy="17" r="4" fill="#F2C9A0" />
+          <circle cx="32" cy="35" r="23" fill={g('a')} />
+          <ellipse cx="32" cy="43" rx="10" ry="7.5" fill="#F8E0C2" />
+          <ellipse cx="32" cy="40.5" rx="3.4" ry="2.5" fill={INK} />
+          <Face y={32} mouth={false} />
+          <path d="M28.5 45 Q32 48.5 35.5 45" stroke={INK} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+        </g>
+      )}
       {k === 'rabbit' && (
         <g>
-          <ellipse cx="24" cy="15" rx="5" ry="12" fill="#fff" stroke="#E7C3D3" strokeWidth="1.5" />
-          <ellipse cx="40" cy="15" rx="5" ry="12" fill="#fff" stroke="#E7C3D3" strokeWidth="1.5" />
-          <ellipse cx="24" cy="16" rx="2.2" ry="8" fill="#F6B8CF" />
-          <ellipse cx="40" cy="16" rx="2.2" ry="8" fill="#F6B8CF" />
-          <ellipse cx="32" cy="38" rx="17" ry="16" fill="#fff" stroke="#E7C3D3" strokeWidth="1.5" />
-          <Eyes y={36} /> <ellipse cx="32" cy="41" rx="2" ry="1.5" fill="#E46A9A" /> <Cheeks y={42} />
+          <ellipse cx="23" cy="14" rx="5.6" ry="13" fill={g('b')} /><ellipse cx="41" cy="14" rx="5.6" ry="13" fill={g('b')} />
+          <ellipse cx="23" cy="15" rx="2.6" ry="9" fill="#F7B6CF" /><ellipse cx="41" cy="15" rx="2.6" ry="9" fill="#F7B6CF" />
+          <circle cx="32" cy="38" r="21" fill={g('b')} />
+          <Face y={36} mouth={false} />
+          <ellipse cx="32" cy="41.5" rx="2.2" ry="1.7" fill="#E46A9A" />
+          <path d="M28.5 44 Q32 47.5 35.5 44" stroke={INK} strokeWidth="2.2" fill="none" strokeLinecap="round" />
         </g>
       )}
       {k === 'cat' && (
         <g>
-          <path d="M14 26 L17 10 L28 20 Z M50 26 L47 10 L36 20 Z" fill="#9AA5B4" strokeLinejoin="round" />
-          <ellipse cx="32" cy="35" rx="19" ry="17" fill="#9AA5B4" />
-          <ellipse cx="32" cy="41" rx="9" ry="6" fill="#EEF1F5" />
-          <Eyes y={33} /> <path d="M30.5 38.5 h3 l-1.5 2z" fill="#E46A9A" /> <Smile y={41.5} />
-          <path d="M14 38 h8 M14 42 h8 M42 38 h8 M42 42 h8" stroke={INK} strokeWidth="1" opacity="0.5" />
+          <path d="M12 30 L15 9 L29 20 Z M52 30 L49 9 L35 20 Z" fill={g('c')} strokeLinejoin="round" stroke="#A9B3C2" strokeWidth="2" />
+          <path d="M16 24 L17 15 L24 20 Z M48 24 L47 15 L40 20 Z" fill="#F7B6CF" />
+          <circle cx="32" cy="36" r="22" fill={g('c')} />
+          <ellipse cx="32" cy="43" rx="9.5" ry="6.5" fill="#F1F4F8" />
+          <Face y={33} mouth={false} />
+          <path d="M30.2 39.2 h3.6 l-1.8 2.2z" fill="#E46A9A" />
+          <path d="M28.5 44 Q32 47.5 35.5 44" stroke={INK} strokeWidth="2" fill="none" strokeLinecap="round" />
+          <path d="M10 38 h9 M10 43 h9 M45 38 h9 M45 43 h9" stroke="#fff" strokeWidth="1.3" opacity="0.8" strokeLinecap="round" />
         </g>
       )}
       {k === 'dog' && (
         <g>
-          <ellipse cx="32" cy="35" rx="18" ry="17" fill="#E2B886" />
-          <ellipse cx="15" cy="30" rx="6" ry="12" fill="#8B5A2B" transform="rotate(15 15 30)" />
-          <ellipse cx="49" cy="30" rx="6" ry="12" fill="#8B5A2B" transform="rotate(-15 49 30)" />
-          <ellipse cx="32" cy="42" rx="9" ry="7" fill="#F6E3C9" />
-          <Eyes y={33} /> <ellipse cx="32" cy="39" rx="3.2" ry="2.4" fill={INK} /> <Smile y={43} />
+          <ellipse cx="13" cy="30" rx="7" ry="13" fill={g('n')} transform="rotate(14 13 30)" />
+          <ellipse cx="51" cy="30" rx="7" ry="13" fill={g('n')} transform="rotate(-14 51 30)" />
+          <circle cx="32" cy="36" r="21.5" fill={g('d')} />
+          <ellipse cx="32" cy="44" rx="10.5" ry="8" fill="#FBEBD3" />
+          <ellipse cx="32" cy="40" rx="3.6" ry="2.7" fill={INK} />
+          <Face y={33} mouth={false} />
+          <path d="M32 42.5 v2 M28.3 45.5 Q32 49 35.7 45.5" stroke={INK} strokeWidth="2" fill="none" strokeLinecap="round" />
         </g>
       )}
       {k === 'penguin' && (
         <g>
-          <ellipse cx="32" cy="35" rx="20" ry="19" fill="#2D3748" />
-          <path d="M32 22 C20 22 18 34 20 42 C23 50 41 50 44 42 C46 34 44 22 32 22 Z" fill="#fff" />
-          <Eyes y={33} gap={6} /> <path d="M28.5 38 L35.5 38 L32 42 Z" fill="#FFB020" /> <Cheeks y={40} />
+          <circle cx="32" cy="35" r="23" fill={g('e')} />
+          <path d="M32 22 C21 22 17 33 19.5 42 C23 51 41 51 44.5 42 C47 33 43 22 32 22 Z" fill={g('h')} />
+          <Face y={33} blush />
+          <path d="M28 38.5 Q32 36.5 36 38.5 L32 43.5 Z" fill="#FFB020" />
         </g>
       )}
       {k === 'fox' && (
         <g>
-          <path d="M13 28 L16 9 L28 20 Z M51 28 L48 9 L36 20 Z" fill="#E8772E" />
-          <path d="M16.5 22 L17.5 13 L24 19 Z M47.5 22 L46.5 13 L40 19 Z" fill="#fff" />
-          <path d="M13 30 C13 20 22 18 32 18 C42 18 51 20 51 30 C51 42 40 52 32 52 C24 52 13 42 13 30 Z" fill="#E8772E" />
-          <path d="M17 34 C22 36 27 40 32 52 C37 40 42 36 47 34 C45 46 38 52 32 52 C26 52 19 46 17 34 Z" fill="#fff" />
-          <Eyes y={32} /> <ellipse cx="32" cy="45" rx="2.4" ry="1.8" fill={INK} />
+          <path d="M11 30 L14 8 L29 20 Z M53 30 L50 8 L35 20 Z" fill={g('f')} stroke="#D4691F" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M15.5 23 L16.5 13 L24 19 Z M48.5 23 L47.5 13 L40 19 Z" fill="#fff" />
+          <path d="M9 34 C9 21 20 17 32 17 C44 17 55 21 55 34 C55 46 43 54 32 54 C21 54 9 46 9 34 Z" fill={g('f')} />
+          <path d="M11 38 C19 38 27 44 32 54 C37 44 45 38 53 38 C50 48 41 54 32 54 C23 54 14 48 11 38 Z" fill="#fff" />
+          <Face y={33} mouth={false} />
+          <ellipse cx="32" cy="46.5" rx="2.6" ry="2" fill={INK} />
         </g>
       )}
       {k === 'lion' && (
         <g>
           {Array.from({ length: 12 }, (_, i) => {
             const a = (i / 12) * Math.PI * 2
-            return <circle key={i} cx={32 + Math.cos(a) * 17} cy={34 + Math.sin(a) * 17} r="7" fill="#C2570C" />
+            return <circle key={i} cx={32 + Math.cos(a) * 18.5} cy={34 + Math.sin(a) * 18.5} r="8" fill={g('f')} />
           })}
-          <circle cx="32" cy="34" r="16" fill="#F6C063" />
-          <Eyes y={32} gap={6} /> <ellipse cx="32" cy="38" rx="2.6" ry="2" fill={INK} /> <Smile y={41} /> <Cheeks y={39} />
+          <circle cx="32" cy="34" r="17.5" fill={g('g')} />
+          <ellipse cx="32" cy="41" rx="7" ry="5" fill="#FFF0C9" />
+          <Face y={31} mouth={false} />
+          <ellipse cx="32" cy="38.5" rx="2.6" ry="1.9" fill={INK} />
+          <path d="M28.5 42 Q32 45.5 35.5 42" stroke={INK} strokeWidth="2" fill="none" strokeLinecap="round" />
         </g>
       )}
       {k === 'panda' && (
         <g>
-          <circle cx="17" cy="19" r="7" fill="#2D3748" />
-          <circle cx="47" cy="19" r="7" fill="#2D3748" />
-          <ellipse cx="32" cy="35" rx="19" ry="17" fill="#fff" stroke="#D8DEE6" strokeWidth="1.5" />
-          <ellipse cx="24" cy="33" rx="5" ry="6" fill="#2D3748" transform="rotate(-20 24 33)" />
-          <ellipse cx="40" cy="33" rx="5" ry="6" fill="#2D3748" transform="rotate(20 40 33)" />
-          <Eyes y={33} c="#fff" /> <ellipse cx="32" cy="40" rx="2.6" ry="2" fill={INK} /> <Smile y={43} />
+          <circle cx="16" cy="17" r="8" fill={g('e')} /><circle cx="48" cy="17" r="8" fill={g('e')} />
+          <circle cx="32" cy="36" r="22.5" fill={g('h')} />
+          <ellipse cx="23.5" cy="33" rx="5.8" ry="7" fill={g('e')} transform="rotate(-18 23.5 33)" />
+          <ellipse cx="40.5" cy="33" rx="5.8" ry="7" fill={g('e')} transform="rotate(18 40.5 33)" />
+          <Face y={33} eye="#fff" blush mouth={false} />
+          <ellipse cx="32" cy="41" rx="3" ry="2.2" fill="#2B3447" />
+          <path d="M28.5 44.5 Q32 48 35.5 44.5" stroke={INK} strokeWidth="2" fill="none" strokeLinecap="round" />
         </g>
       )}
       {k === 'dino' && (
         <g>
-          <path d="M22 16 l4 -7 4 7 M30 14 l4 -7 4 7 M38 16 l4 -7 4 7" fill="#2E7D24" />
-          <ellipse cx="32" cy="36" rx="20" ry="18" fill="#6CC05A" />
-          <ellipse cx="32" cy="44" rx="12" ry="6" fill="#B8E3A8" />
-          <Eyes y={32} gap={8} /> <circle cx="28" cy="43" r="1" fill={INK} /> <circle cx="36" cy="43" r="1" fill={INK} /> <Cheeks y={38} />
+          <path d="M18 16 l4 -8 4 8 M28 13 l4 -9 4 9 M38 16 l4 -8 4 8" fill="#3F9A33" stroke="#3F9A33" strokeWidth="1.5" strokeLinejoin="round" />
+          <circle cx="32" cy="36" r="23" fill={g('i')} />
+          <ellipse cx="32" cy="45" rx="13" ry="6.5" fill="#C9EEB9" />
+          <Face y={32} mouth={false} />
+          <circle cx="27" cy="44" r="1.2" fill={INK} /><circle cx="37" cy="44" r="1.2" fill={INK} />
+          <path d="M26 47.5 Q32 51.5 38 47.5" stroke={INK} strokeWidth="2" fill="none" strokeLinecap="round" />
         </g>
       )}
       {k === 'robot' && (
         <g>
-          <path d="M32 10 V18" stroke="#4A5A70" strokeWidth="2.5" strokeLinecap="round" />
-          <circle cx="32" cy="9" r="3.5" fill="#FFC83D" stroke="#8A5A00" strokeWidth="1" />
-          <rect x="14" y="18" width="36" height="32" rx="9" fill="#B5C2D3" />
-          <rect x="19" y="24" width="26" height="15" rx="6" fill="#2D3748" />
-          <circle cx="26" cy="31.5" r="3" fill="#4DA8E8" />
-          <circle cx="38" cy="31.5" r="3" fill="#4DA8E8" />
-          <path d="M26 44 h12" stroke="#4A5A70" strokeWidth="2.5" strokeLinecap="round" />
+          <path d="M32 9 V18" stroke="#6F7F98" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="32" cy="8" r="4" fill={g('k')} />
+          <rect x="11" y="17" width="42" height="36" rx="13" fill={g('j')} />
+          <rect x="17" y="25" width="30" height="17" rx="8.5" fill="#2B3447" />
+          <circle cx="25" cy="33.5" r="3.6" fill="#7CC4FF" /><circle cx="39" cy="33.5" r="3.6" fill="#7CC4FF" />
+          <circle cx="26" cy="32.4" r="1" fill="#fff" /><circle cx="40" cy="32.4" r="1" fill="#fff" />
+          <path d="M26 47.5 Q32 51 38 47.5" stroke="#6F7F98" strokeWidth="2.6" fill="none" strokeLinecap="round" />
         </g>
       )}
       {k === 'star' && (
         <g>
-          <polygon points="32,10 38.5,24 54,26 42.5,37 45.5,52 32,45 18.5,52 21.5,37 10,26 25.5,24" fill="#FFC83D" stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />
-          <Eyes y={33} gap={5} /> <Smile y={38} />
+          <path d="M32 8 L39 23 L55 25 L43.5 36.5 L46.5 53 L32 45 L17.5 53 L20.5 36.5 L9 25 L25 23 Z" fill={g('k')} stroke="#F0A91C" strokeWidth="3" strokeLinejoin="round" />
+          <Face y={33} mouth blush />
         </g>
       )}
       {k === 'flower' && (
         <g>
           {Array.from({ length: 6 }, (_, i) => {
             const a = (i / 6) * Math.PI * 2
-            return <circle key={i} cx={32 + Math.cos(a) * 13} cy={32 + Math.sin(a) * 13} r="9" fill="#F48FB8" />
+            return <circle key={i} cx={32 + Math.cos(a) * 15} cy={32 + Math.sin(a) * 15} r="10.5" fill={g('m')} />
           })}
-          <circle cx="32" cy="32" r="11" fill="#FFC83D" />
-          <Eyes y={30} gap={4} /> <Smile y={34} />
+          <circle cx="32" cy="32" r="14.5" fill={g('k')} />
+          <circle cx="26.5" cy="30" r="2.4" fill={INK} /><circle cx="37.5" cy="30" r="2.4" fill={INK} />
+          <circle cx="27.3" cy="29" r="0.8" fill="#fff" /><circle cx="38.3" cy="29" r="0.8" fill="#fff" />
+          <path d="M28.5 35 Q32 38.5 35.5 35" stroke={INK} strokeWidth="2" fill="none" strokeLinecap="round" />
         </g>
       )}
       <Gloss />
