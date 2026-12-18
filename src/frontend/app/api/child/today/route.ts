@@ -31,6 +31,7 @@ export const GET = api('kid', async (c) => {
     select ch.message, ch.author_name, ch.created_at, hw.title as hw_title from cheers ch
     left join homeworks hw on hw.id = ch.homework_id
     where ch.child_id = ${kid.childId} order by ch.created_at desc limit 12`
+  const [mood] = await q`select mood, memo from child_moods where child_id = ${kid.childId} and mood_date = ${today}`
   const [unread] = await q`select count(*)::int as n from notifications where child_id = ${kid.childId} and read_at is null`
   const streak = await streakInfo(q, kid.childId, today)
   return ok({
@@ -47,6 +48,7 @@ export const GET = api('kid', async (c) => {
     allDone: todayRows.length > 0 && remaining === 0,
     stars: await getSummary(q, kid.childId, true),
     bonus: await bonusProgress(q, kid.familyId, kid.childId, today),
+    todayMood: mood ? { mood: mood.mood, memo: mood.memo } : null,
     recentCheers: cheers.map((x) => ({ message: x.message, authorName: x.authorName, homeworkTitle: x.hwTitle ?? null, createdAt: kstIso(x.createdAt) })),
     showWeeklyReviewCard: isoWeekday(today) >= 5,
     week: await weekStates(q, kid.childId, mondayOf(today)),

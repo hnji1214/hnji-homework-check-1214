@@ -137,6 +137,11 @@ async function main() {
   r = await mom.put(`/api/children/${childId}/pin`, { pin: '4821' }); check('PIN 재설정으로 잠금 해제', r.data?.unlocked === true)
   const kid = tablet
   r = await kid.post('/api/auth/child-login', { childId, pin: '4821' }); check('아이 로그인 200', r.status === 200 && r.data?.next === '/kid' && !!kid.jar.hw_kid, r)
+  r = await kid.put('/api/child/mood', { mood: 'nope' }); check('기분 검증 오류 400', r.status === 400, r)
+  r = await kid.put('/api/child/mood', { mood: 'happy', memo: '오늘 즐거웠다' }); check('기분 등록', r.status === 200 && r.data?.mood?.mood === 'happy', r)
+  r = await kid.put('/api/child/mood', { mood: 'proud' }); check('기분 다시 고르면 덮어씀', r.status === 200 && r.data?.mood?.mood === 'proud' && r.data?.mood?.memo === null, r)
+  r = await kid.get('/api/child/today'); check('아이 오늘 화면에 기분 포함', r.data?.todayMood?.mood === 'proud', r)
+  r = await mom.get('/api/parent/home'); check('보호자 홈에 아이 기분 표시', r.data?.todayMood?.mood === 'proud', r)
 
   section('아이: 오늘의 숙제·체크·포인트')
   r = await kid.get('/api/child/today'); check('오늘 숙제 2개 + greeting', r.status === 200 && r.data?.today?.length === 2 && !!r.data.greeting && r.data.stars && !('debt' in r.data.stars), r.data)

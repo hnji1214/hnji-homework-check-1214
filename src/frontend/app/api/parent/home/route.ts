@@ -5,7 +5,7 @@ import { getSummary } from '@/lib/server/points'
 import { bonusProgress } from '@/lib/server/bonus'
 import { exSelect, hwSelect, serializeExchange, serializeHomework } from '@/lib/server/serialize'
 import { maybeChild } from '@/lib/server/family-util'
-import { todayKst } from '@/lib/server/time'
+import { kstIso, todayKst } from '@/lib/server/time'
 
 export const GET = api('guardian', async (c) => {
   const q = db()
@@ -23,6 +23,7 @@ export const GET = api('guardian', async (c) => {
     from bonus_periods bp
     where bp.family_id = ${g.familyId} and bp.result in ('ACHIEVED', 'NOT_ACHIEVED') and bp.judged_at > now() - interval '7 days'
     order by bp.judged_at desc limit 1`
+  const [mood] = child ? await q`select mood, memo, updated_at from child_moods where child_id = ${child.id} and mood_date = ${today}` : []
   const [unread] = await q`select count(*)::int as n from notifications where guardian_id = ${g.id} and read_at is null`
   const [facts] = await q`
     select (select count(*) from homeworks where family_id = ${g.familyId} and deleted_at is null)::int as hw,
@@ -43,6 +44,7 @@ export const GET = api('guardian', async (c) => {
     pendingExchanges: pending.map(serializeExchange),
     approvedNotDelivered: appr.n,
     recentJudgement: jd ? { periodId: jd.id, result: jd.result, bonusPoints: jd.paidPoints || jd.bonusPoints, unseen: jd.unseen } : null,
+    todayMood: mood ? { mood: mood.mood, memo: mood.memo, updatedAt: kstIso(mood.updatedAt) } : null,
     unreadNotifications: unread.n,
     onboardingTips: tips,
   })

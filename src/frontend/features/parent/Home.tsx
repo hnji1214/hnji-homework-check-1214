@@ -6,6 +6,8 @@ import { SUBJECTS, TODAY, josa, longDate } from '../data'
 import { RewardIcon, StarShape, SubjectIcon } from '../shared/ui'
 import { Btn, Card, PHeader, SectionHead, type PCtx } from './pui'
 import { RejectSheet } from './sheets'
+import { MoodFace } from '../shared/MoodFace'
+import { moodName } from '@/lib/shared/moods'
 
 export default function Home({ ctx }: { ctx: PCtx }) {
   const app = useApp()
@@ -35,6 +37,26 @@ export default function Home({ ctx }: { ctx: PCtx }) {
           <p className="t-h1 mt-0.5 text-gray-800">
             오늘 숙제 {todays.length}개 중 <span className="text-done-text">{doneN}개</span> 완료했어요.
           </p>
+        </div>
+
+        {/* 아이가 고른 오늘의 기분 */}
+        <div className="flex items-center gap-3 rounded-[16px] bg-gray-50 px-4 py-3">
+          {app.todayMood ? (
+            <>
+              <MoodFace mood={app.todayMood.mood} size={48} />
+              <div className="min-w-0 flex-1">
+                <p className="t-strong text-gray-800">
+                  오늘 {app.child.name || '아이'}의 기분은 <span className="text-sky-700">{moodName(app.todayMood.mood)}</span>
+                </p>
+                {app.todayMood.memo && <p className="t-caption mt-0.5 text-gray-600">"{app.todayMood.memo}"</p>}
+              </div>
+            </>
+          ) : (
+            <>
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 text-[22px] text-gray-400" aria-hidden>?</span>
+              <p className="t-body flex-1 text-gray-600">{app.child.name || '아이'}가 아직 오늘 기분을 고르지 않았어요</p>
+            </>
+          )}
         </div>
 
         {banner && app.recentBonus?.unseen && app.recentBonus.result === 'ACHIEVED' && (

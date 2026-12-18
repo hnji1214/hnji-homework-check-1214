@@ -4,6 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, errText, http, isBusy } from '@/lib/client/api'
 import type { AvatarKey } from './shared/avatars'
+import type { MoodKey } from '@/lib/shared/moods'
 import {
   REWARD_ICONS,
   TODAY,
@@ -194,6 +195,7 @@ function useAppState() {
   const [streak, setStreak] = useState(0)
   const [recentBonus, setRecentBonus] = useState<{ result: string; bonusPoints: number; unseen: boolean } | null>(null)
   const [kidWeek, setKidWeek] = useState<KidWeekDay[]>([])
+  const [todayMood, setTodayMood] = useState<{ mood: MoodKey; memo: string | null; updatedAt?: string } | null>(null)
   const [kidHistory, setKidHistory] = useState<KidHistory[]>([])
   const [notice, setNotice] = useState<{ text: string; seq: number } | null>(null)
 
@@ -278,10 +280,11 @@ function useAppState() {
   }, [fetchRange])
 
   const loadHome = useCallback(async () => {
-    const h = await http.get<{ points: ApiPoints; bonus: ApiBonus; recentJudgement: { result: string; bonusPoints: number; unseen: boolean } | null }>('/api/parent/home')
+    const h = await http.get<{ points: ApiPoints; bonus: ApiBonus; recentJudgement: { result: string; bonusPoints: number; unseen: boolean } | null; todayMood?: { mood: MoodKey; memo: string | null; updatedAt: string } | null }>('/api/parent/home')
     setPoints(h.points)
     setBonusProg(h.bonus)
     setRecentBonus(h.recentJudgement)
+    setTodayMood(h.todayMood ?? null)
   }, [])
   const loadRewards = useCallback(async () => {
     const r = await http.get<{ rewards: ApiReward[] }>('/api/rewards')
@@ -676,6 +679,7 @@ function useAppState() {
         bonus: ApiBonus
         week: KidWeekDay[]
         streakDays: number
+        todayMood?: { mood: MoodKey; memo: string | null } | null
         recentCheers?: { message: string; authorName: string; homeworkTitle: string | null; createdAt: string }[]
       }>('/api/child/today'),
       http.get<{ rewards: (ApiReward & { starsNeeded: number })[] }>('/api/child/rewards'),
@@ -707,7 +711,9 @@ function useAppState() {
     setPoints(t.stars)
     setBonusProg(t.bonus)
     setKidWeek(t.week)
-    setRecentCheers((t.recentCheers ?? []).map((c) => ({ message: c.message, from: c.authorName, homeworkTitle: c.homeworkTitle, at: c.createdAt })))
+    // 칭찬은 오늘 받은 것만 보여 준다
+    setRecentCheers((t.recentCheers ?? []).filter((c) => isoDate(c.createdAt) === t.date).map((c) => ({ message: c.message, from: c.authorName, homeworkTitle: c.homeworkTitle, at: c.createdAt })))
+    setTodayMood(t.todayMood ?? null)
     setStreak(t.streakDays)
     setRewards(shop.rewards.map(toReward))
     setExchanges(rec.exchanges.map(toEx).filter((x): x is Exchange => !!x))
@@ -788,6 +794,18 @@ function useAppState() {
       /* 프로필 목록은 로그인 화면에서 다시 시도 */
     }
     setKidAuth('login')
+  }
+
+  /** 오늘의 기분 고르기 (하루 1건, 다시 고르면 바뀜) */
+  async function setMood(mood: MoodKey, memo: string): Promise<boolean> {
+    try {
+      const r = await http.put<{ mood: { mood: MoodKey; memo: string | null; updatedAt: string } }>('/api/child/mood', { mood, memo: memo.trim() || null })
+      setTodayMood(r.mood)
+      return true
+    } catch (e) {
+      fail(e, true)
+      return false
+    }
   }
 
   /** 아이 체크: 화면에는 바로 반영하고, 서버 결과로 맞춘다 */
@@ -886,7 +904,7 @@ function useAppState() {
     exchanges, balance, reserved, available, debt, ledger, notis, news, bonus, bonusProg, week, streak, recentBonus, kidWeek, kidHistory,
     // 동작
     notice, clearNotice, say, ensureRange,
-    kidToggle, parentSetCheck, excludeHomework, addHomework, editHomework, deleteHomework, loadSubjects, setSubjectHidden, activeSubjects, addSeries, copyWeek, addCheer,
+    todayMood, setMood, kidToggle, parentSetCheck, excludeHomework, addHomework, editHomework, deleteHomework, loadSubjects, setSubjectHidden, activeSubjects, addSeries, copyWeek, addCheer,
     requestExchange, cancelExchange, moveToday, approveExchange, rejectExchange, deliverExchange, saveReward, deleteReward,
     adjustPoints, setBonus, markNotisRead, markNewsRead,
   }
