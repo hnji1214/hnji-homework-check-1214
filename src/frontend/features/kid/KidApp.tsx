@@ -5,6 +5,8 @@ import { useApp } from '../store'
 import { ScaleContext } from '../shared/frame'
 import { Mascot, StarShape, Toast, cx } from '../shared/ui'
 import { Avatar } from '../shared/avatars'
+import { MoodFace } from '../shared/MoodFace'
+import { MoodSheet } from './MoodCard'
 import { Burst, Confetti } from '../shared/Burst'
 import { PullIndicator, usePullRefresh } from '../shared/usePullRefresh'
 import { haptic, playSound, setSoundOn, soundOn } from '../shared/fx'
@@ -112,7 +114,19 @@ export default function KidApp() {
     <div ref={rootRef} className="font-kid relative flex h-full flex-col bg-kidbg text-gray-800">
       {withHeader ? (
         <header className="flex h-[72px] shrink-0 items-center gap-3 bg-white px-5">
-          <Avatar k={app.child.avatar} size={48} />
+          <button onClick={() => app.setMoodOpen(true)} aria-label="오늘 기분 고르기" className="relative h-12 w-12 shrink-0 transition-transform active:scale-90">
+            {app.todayMood ? (
+              <>
+                <MoodFace mood={app.todayMood.mood} size={48} />
+                <span className="absolute -right-1.5 -bottom-1.5 rounded-full ring-2 ring-white"><Avatar k={app.child.avatar} size={22} /></span>
+              </>
+            ) : (
+              <>
+                <Avatar k={app.child.avatar} size={48} />
+                <span className="absolute -right-1.5 -bottom-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-kp-500 text-[13px] font-extrabold text-white ring-2 ring-white">?</span>
+              </>
+            )}
+          </button>
           <span className="kid-card flex-1 text-gray-800">{app.child.name}</span>
           <button
             ref={badgeRef}
@@ -261,6 +275,7 @@ export default function KidApp() {
         </button>
       )}
 
+      <MoodSheet />
       <Toast text={toast} onDone={clearToast} kid bottom={100} />
     </div>
   )

@@ -195,6 +195,7 @@ function useAppState() {
   const [streak, setStreak] = useState(0)
   const [recentBonus, setRecentBonus] = useState<{ result: string; bonusPoints: number; unseen: boolean } | null>(null)
   const [kidWeek, setKidWeek] = useState<KidWeekDay[]>([])
+  const [moodOpen, setMoodOpen] = useState(false)
   const [todayMood, setTodayMood] = useState<{ mood: MoodKey; memo: string | null; updatedAt?: string } | null>(null)
   const [kidHistory, setKidHistory] = useState<KidHistory[]>([])
   const [notice, setNotice] = useState<{ text: string; seq: number } | null>(null)
@@ -904,7 +905,7 @@ function useAppState() {
     exchanges, balance, reserved, available, debt, ledger, notis, news, bonus, bonusProg, week, streak, recentBonus, kidWeek, kidHistory,
     // 동작
     notice, clearNotice, say, ensureRange,
-    todayMood, setMood, kidToggle, parentSetCheck, excludeHomework, addHomework, editHomework, deleteHomework, loadSubjects, setSubjectHidden, activeSubjects, addSeries, copyWeek, addCheer,
+    todayMood, setMood, moodOpen, setMoodOpen, kidToggle, parentSetCheck, excludeHomework, addHomework, editHomework, deleteHomework, loadSubjects, setSubjectHidden, activeSubjects, addSeries, copyWeek, addCheer,
     requestExchange, cancelExchange, moveToday, approveExchange, rejectExchange, deliverExchange, saveReward, deleteReward,
     adjustPoints, setBonus, markNotisRead, markNewsRead,
   }

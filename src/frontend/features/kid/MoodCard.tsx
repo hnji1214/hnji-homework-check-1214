@@ -1,5 +1,5 @@
 "use client"
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
 import { useApp } from '../store'
 import { Sheet, cx } from '../shared/ui'
@@ -10,17 +10,44 @@ import { MOODS, moodName, type MoodKey } from '@/lib/shared/moods'
 
 /** 오늘의 기분 카드: 고르면 엄마 아빠 화면에도 보인다 */
 export default function MoodCard() {
-  const { todayMood, setMood } = useApp()
-  const [open, setOpen] = useState(false)
+  const { todayMood, setMoodOpen } = useApp()
+  return (
+    <button onClick={() => setMoodOpen(true)} className="flex w-full items-center gap-4 rounded-[28px] bg-kcard p-5 text-left transition-transform active:scale-[0.98]">
+      {todayMood ? (
+        <>
+          <MoodFace mood={todayMood.mood} size={64} />
+          <span className="min-w-0 flex-1">
+            <span className="kid-card block text-gray-800">오늘 기분은 {moodName(todayMood.mood)}!</span>
+            <span className="kid-body block truncate text-gray-600">{todayMood.memo || '엄마 아빠도 볼 수 있어'}</span>
+          </span>
+          <span className="kid-label shrink-0 rounded-full bg-white px-4 py-2 text-kp-600">바꾸기</span>
+        </>
+      ) : (
+        <>
+          <span className="flex -space-x-3">
+            {(['happy', 'calm', 'sad'] as MoodKey[]).map((m) => (
+              <span key={m} className="rounded-full ring-4 ring-[#f7f7f9]"><MoodFace mood={m} size={44} /></span>
+            ))}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="kid-card block text-gray-800">오늘 기분은 어때?</span>
+            <span className="kid-body block text-gray-600">눌러서 알려 줘</span>
+          </span>
+          <span className="kid-label shrink-0 rounded-full bg-kp-500 px-4 py-2 text-white">고르기</span>
+        </>
+      )}
+    </button>
+  )
+}
+
+/** 기분 고르는 시트 (화면 맨 위 얼굴, 오늘 카드 어디서 눌러도 이 시트가 열린다) */
+export function MoodSheet() {
+  const { todayMood, setMood, moodOpen: open, setMoodOpen } = useApp()
+  const setOpen = setMoodOpen
   const [sel, setSel] = useState<MoodKey | null>(null)
   const [memo, setMemo] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const openSheet = () => {
-    setSel(todayMood?.mood ?? null)
-    setMemo(todayMood?.memo ?? '')
-    setOpen(true)
-  }
   const save = async () => {
     if (!sel || busy) return
     setBusy(true)
@@ -33,34 +60,17 @@ export default function MoodCard() {
     }
   }
 
+  // 시트가 열릴 때마다 현재 기분으로 맞춘다
+  useEffect(() => {
+    if (open) {
+      setSel(todayMood?.mood ?? null)
+      setMemo(todayMood?.memo ?? '')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
   return (
     <>
-      <button onClick={openSheet} className="flex w-full items-center gap-4 rounded-[28px] bg-kcard p-5 text-left transition-transform active:scale-[0.98]">
-        {todayMood ? (
-          <>
-            <MoodFace mood={todayMood.mood} size={64} />
-            <span className="min-w-0 flex-1">
-              <span className="kid-card block text-gray-800">오늘 기분은 {moodName(todayMood.mood)}!</span>
-              <span className="kid-body block truncate text-gray-600">{todayMood.memo || '엄마 아빠도 볼 수 있어'}</span>
-            </span>
-            <span className="kid-label shrink-0 rounded-full bg-white px-4 py-2 text-kp-600">바꾸기</span>
-          </>
-        ) : (
-          <>
-            <span className="flex -space-x-3">
-              {(['happy', 'calm', 'sad'] as MoodKey[]).map((m) => (
-                <span key={m} className="rounded-full ring-4 ring-[#f7f7f9]"><MoodFace mood={m} size={44} /></span>
-              ))}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="kid-card block text-gray-800">오늘 기분은 어때?</span>
-              <span className="kid-body block text-gray-600">눌러서 알려 줘</span>
-            </span>
-            <span className="kid-label shrink-0 rounded-full bg-kp-500 px-4 py-2 text-white">고르기</span>
-          </>
-        )}
-      </button>
-
       <Sheet
         open={open}
         onClose={() => setOpen(false)}

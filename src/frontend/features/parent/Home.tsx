@@ -7,6 +7,7 @@ import { RewardIcon, StarShape, SubjectIcon } from '../shared/ui'
 import { Btn, Card, PHeader, SectionHead, type PCtx } from './pui'
 import { RejectSheet } from './sheets'
 import { MoodFace } from '../shared/MoodFace'
+import { Avatar } from '../shared/avatars'
 import { moodName } from '@/lib/shared/moods'
 
 export default function Home({ ctx }: { ctx: PCtx }) {
@@ -43,7 +44,10 @@ export default function Home({ ctx }: { ctx: PCtx }) {
         <div className="flex items-center gap-3 rounded-[16px] bg-gray-50 px-4 py-3">
           {app.todayMood ? (
             <>
-              <MoodFace mood={app.todayMood.mood} size={48} />
+              <span className="relative h-12 w-12 shrink-0">
+                <MoodFace mood={app.todayMood.mood} size={48} />
+                <span className="absolute -right-1 -bottom-1 rounded-full ring-2 ring-gray-50"><Avatar k={app.child.avatar} size={22} /></span>
+              </span>
               <div className="min-w-0 flex-1">
                 <p className="t-strong text-gray-800">
                   오늘 {app.child.name || '아이'}의 기분은 <span className="text-sky-700">{moodName(app.todayMood.mood)}</span>
