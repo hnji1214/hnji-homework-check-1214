@@ -1,8 +1,8 @@
 "use client"
 // 앱 상태 저장소: 화면은 이전과 같은 모양(useApp)으로 쓰고, 데이터는 서버 API에서 가져온다.
 // 변경 동작은 API를 호출한 뒤 필요한 부분만 다시 불러온다. 오류는 notice 로 모아 화면 토스트에 보여 준다.
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ApiError, errText, http } from '@/lib/client/api'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ApiError, errText, http, isBusy } from '@/lib/client/api'
 import type { AvatarKey } from './shared/avatars'
 import {
   REWARD_ICONS,
@@ -715,6 +715,34 @@ function useAppState() {
     setKidHistory(rec.history.map((h, i) => ({ id: `${h.createdAt}-${i}`, date: isoDate(h.createdAt), text: h.text, stars: h.stars })))
     setNews(nt.items.map(toNews))
   }, [])
+
+  /** 자동 동기화: 보이는 동안 주기적으로, 그리고 화면으로 돌아올 때마다 다시 불러온다 */
+  const syncRef = useRef<() => Promise<void>>(async () => {})
+  syncRef.current = async () => {
+    if (isBusy()) return
+    if (parentAuth === 'in') await loadParent()
+    else if (kidAuth === 'in') await loadKid()
+  }
+  const syncing = parentAuth === 'in' || kidAuth === 'in'
+  useEffect(() => {
+    if (!syncing) return
+    let running = false
+    const tick = () => {
+      if (document.visibilityState !== 'visible' || running) return
+      running = true
+      syncRef.current().catch(() => {}).finally(() => { running = false })
+    }
+    const timer = window.setInterval(tick, 8000)
+    document.addEventListener('visibilitychange', tick)
+    window.addEventListener('focus', tick)
+    window.addEventListener('online', tick)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+      window.removeEventListener('focus', tick)
+      window.removeEventListener('online', tick)
+    }
+  }, [syncing])
 
   /** 아이 화면 진입 시 한 번: 아이 세션 → 프로필 선택 → 기기 연결 안내 순으로 분기 */
   const initKid = useCallback(async () => {

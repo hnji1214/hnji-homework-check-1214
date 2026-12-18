@@ -29,6 +29,8 @@ export const subscribePending = (fn: (n: number) => void) => {
     listeners.delete(fn)
   }
 }
+/** 쓰기 요청이 진행 중이거나 막 끝났는지 (자동 새로고침이 입력 중인 화면을 덮어쓰지 않게 확인) */
+export const isBusy = () => pending > 0 || Date.now() - lastWriteAt < 3000
 const bump = (d: number) => {
   pending += d
   listeners.forEach((f) => f(pending))
