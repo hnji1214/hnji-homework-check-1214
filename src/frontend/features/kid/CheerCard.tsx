@@ -6,6 +6,7 @@ import { HeartRain } from '../shared/Burst'
 import { haptic, playSound } from '../shared/fx'
 import { TODAY, addDays } from '../data'
 import { cx } from '../shared/ui'
+import { ParentFace, parentKindOf } from '../shared/ParentFace'
 
 const SEEN_KEY = 'hw_cheer_seen'
 const readSeen = () => {
@@ -14,13 +15,6 @@ const readSeen = () => {
   } catch {
     return ''
   }
-}
-
-/** 보낸 사람 이름으로 고르는 얼굴: 엄마류는 여자, 아빠류는 남자, 그 밖은 중립 */
-function faceOf(name: string) {
-  if (/엄마|맘|어머니|mom|mother|이모|고모|할머니/i.test(name)) return '👩'
-  if (/아빠|아버지|dad|father|삼촌|할아버지/i.test(name)) return '👨'
-  return '🧑'
 }
 
 function whenText(at: string) {
@@ -73,8 +67,8 @@ export default function CheerChat({ left }: { left: number }) {
           const fresh = c.at > seen
           return (
             <li key={c.at + c.message} className={cx('flex items-end gap-3', fresh && 'anim-pop')}>
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white text-[34px] shadow-card" aria-hidden>
-                {faceOf(c.from)}
+              <span className={cx('shrink-0 rounded-full shadow-card', fresh && 'anim-wiggle')}>
+                <ParentFace kind={parentKindOf(c.from)} size={64} />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="kid-label mb-1 text-[#9E2A5B]">
