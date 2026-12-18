@@ -221,7 +221,7 @@ async function main() {
   r = await mom.post('/api/cheers', { targetType: 'HOMEWORK', homeworkId: hw2, message: '' }); check('칭찬 검증 오류', r.status === 400, r)
   r = await kid.get('/api/child/today'); check('아이 홈 최근 칭찬', r.data?.recentCheers?.length >= 2, r.data?.recentCheers)
   r = await mom.patch(`/api/cheers/${cheerId}`, { message: '정말 잘했어!' }); check('칭찬 수정', r.data?.cheer?.message === '정말 잘했어!', r)
-  r = await kid.get('/api/notifications'); const unread = r.data.unread; check('아이 알림 CHEER + 미읽음', unread > 0 && r.data.items.some((n) => n.type === 'CHEER'), r.data)
+  r = await kid.get('/api/notifications'); check('칭찬은 알림에 넣지 않음 (오늘 화면 대화 영역에서 보임)', !r.data.items.some((n) => n.type === 'CHEER'), r.data)
   r = await kid.post('/api/notifications/read', { all: true }); check('전체 읽음', r.data?.unread === 0, r)
   r = await mom.post('/api/notifications/read', {}); check('읽음 대상 없음 → 400', r.status === 400, r)
   r = await mom.get('/api/auth/me'); check('me unread 숫자', typeof r.data?.unreadNotifications === 'number', r.data)

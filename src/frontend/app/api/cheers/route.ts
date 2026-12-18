@@ -6,8 +6,6 @@ import { AppError } from '@/lib/shared/errors'
 import { dateStr, uuid } from '@/lib/shared/schemas'
 import { getHomework } from '@/lib/server/homework'
 import { primaryChild } from '@/lib/server/family-util'
-import { notifyChild } from '@/lib/server/notify'
-import { kidNotice } from '@/lib/server/kid-text'
 import { kstIso } from '@/lib/server/time'
 
 const schema = z.discriminatedUnion('targetType', [
@@ -27,7 +25,7 @@ export const POST = api('guardian', async (c) => {
       values (${g.familyId}, ${childId}, ${g.id}, ${g.displayName}, ${b.targetType},
               ${b.targetType === 'HOMEWORK' ? b.homeworkId : null}, ${b.targetType === 'DAY' ? b.date : null}, ${b.message})
       returning *`
-    await notifyChild(tx, { familyId: g.familyId, childId, type: 'CHEER', text: `${kidNotice.cheer(g.displayName)} "${b.message}"`, link: '/kid', dedupeKey: `CHEER:${ch.id}` })
+    // 칭찬은 알림함이 아니라 아이의 오늘 화면(대화 영역)에 바로 보인다
     return ok({
       cheer: {
         id: ch.id, targetType: ch.targetType, homeworkId: ch.homeworkId, date: ch.cheerDate, message: ch.message,

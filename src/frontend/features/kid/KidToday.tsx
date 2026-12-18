@@ -5,7 +5,7 @@ import { useApp } from '../store'
 import { TODAY, WEEK, addDays, dayNum, wd } from '../data'
 import { Laurel, Mascot, StarShape, cx } from '../shared/ui'
 import { HomeworkCard } from './parts'
-import CheerCard from './CheerCard'
+import CheerChat from './CheerCard'
 import type { KidScreen } from './KidApp'
 
 export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HTMLElement) => void; go: (s: KidScreen) => void }) {
@@ -46,7 +46,7 @@ export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HT
   return (
     <div className="space-y-6">
       {/* 받은 칭찬: 알림함이 아니라 첫 화면에서 바로 보이게 */}
-      <CheerCard left={left} />
+      <CheerChat left={left} />
 
       {/* 인사 + 주간 띠 */}
       <section className="overflow-hidden rounded-[28px] bg-white shadow-card">

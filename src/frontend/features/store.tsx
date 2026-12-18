@@ -848,6 +848,8 @@ function useAppState() {
     // 화면 설정·인증
     largeText, setLargeText, parentAuth, setParentAuth, kidAuth, profiles, guardian, familyName, child, setChildInfo, inviteCode, openInvite,
     editSeriesFollowing, deleteSeriesFollowing, editCheer, deleteCheer, cancelApprovedExchange,
+    reloadParent: async () => { await loadParent() },
+    reloadKid: async () => { await loadKid() },
     reloadPoints: async () => { await Promise.all([loadHome(), loadLedger(), loadNotis()]) },
     initParent, initKid, login, signup, acceptInvite, logout, finishOnboarding, kidLogin, kidLogout, goKid, goParent,
     // 데이터

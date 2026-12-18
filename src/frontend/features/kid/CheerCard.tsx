@@ -1,11 +1,11 @@
 "use client"
 import { useEffect, useState } from 'react'
-import { Heart } from 'lucide-react'
 import { useApp } from '../store'
-import { josa } from '../data'
-import { Mascot, cx } from '../shared/ui'
+import { Heart } from 'lucide-react'
 import { HeartRain } from '../shared/Burst'
 import { haptic, playSound } from '../shared/fx'
+import { TODAY, addDays } from '../data'
+import { cx } from '../shared/ui'
 
 const SEEN_KEY = 'hw_cheer_seen'
 const readSeen = () => {
@@ -16,26 +16,43 @@ const readSeen = () => {
   }
 }
 
-/** 오늘 화면 맨 위에 크게 보이는 칭찬 카드. 읽기 전에는 도드라지고, "고마워!"를 누르면 차분해진다 */
-export default function CheerCard({ left }: { left: number }) {
+/** 보낸 사람 이름으로 고르는 얼굴: 엄마류는 여자, 아빠류는 남자, 그 밖은 중립 */
+function faceOf(name: string) {
+  if (/엄마|맘|어머니|mom|mother|이모|고모|할머니/i.test(name)) return '👩'
+  if (/아빠|아버지|dad|father|삼촌|할아버지/i.test(name)) return '👨'
+  return '🧑'
+}
+
+function whenText(at: string) {
+  const d = at.slice(0, 10)
+  const hm = at.slice(11, 16)
+  const [h, m] = hm.split(':').map(Number)
+  const t = `${h < 12 ? '오전' : '오후'} ${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}`
+  if (d === TODAY) return t
+  if (d === addDays(TODAY, -1)) return `어제 ${t}`
+  return `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`
+}
+
+/** 엄마·아빠가 보낸 칭찬을 대화처럼 보여 주는 영역. 알림함이 아니라 오늘 화면에 바로 나온다 */
+export default function CheerChat({ left }: { left: number }) {
   const { recentCheers } = useApp()
   const [seen, setSeen] = useState<string | null>(null)
-  const [idx, setIdx] = useState(0)
   const [hearts, setHearts] = useState(0)
+  const [all, setAll] = useState(false)
   useEffect(() => setSeen(readSeen()), [])
+  if (seen === null || recentCheers.length === 0) return null
 
-  const cheers = recentCheers.slice(0, 3)
-  const c = cheers[idx] ?? cheers[0]
-  if (!c || seen === null) return null
-  const isNew = c.at > seen
+  // 오래된 것이 위, 최근 것이 아래 (대화 순서)
+  const shown = (all ? recentCheers : recentCheers.slice(0, 3)).slice().reverse()
+  const hasNew = recentCheers.some((c) => c.at > seen)
 
   const thanks = () => {
     try {
-      localStorage.setItem(SEEN_KEY, cheers[0].at)
+      localStorage.setItem(SEEN_KEY, recentCheers[0].at)
     } catch {
       /* 저장 실패는 무시 */
     }
-    setSeen(cheers[0].at)
+    setSeen(recentCheers[0].at)
     setHearts(Date.now())
     setTimeout(() => setHearts(0), 1900)
     playSound('cheer')
@@ -43,42 +60,51 @@ export default function CheerCard({ left }: { left: number }) {
   }
 
   return (
-    <section
-      className={cx(
-        'relative overflow-hidden rounded-[28px] shadow-card transition-all duration-300',
-        isNew ? 'bg-[#FFE3EE] p-6 ring-4 ring-[#F27AA6]' : 'bg-[#FFF1F6] px-6 py-4',
-      )}
-    >
+    <section aria-label="엄마 아빠 칭찬" className={cx('relative overflow-hidden rounded-[28px] bg-[#FFF1F6] p-5 shadow-card transition-all', hasNew && 'ring-4 ring-[#F27AA6]')}>
       {hearts > 0 && <HeartRain key={hearts} />}
-      <div className="flex items-start gap-4">
-        <Mascot size={isNew ? 84 : 60} mood="cheer" className={isNew ? 'anim-jump' : ''} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <Heart size={isNew ? 28 : 22} className={cx('text-[#E0407F]', isNew && 'anim-heartbeat')} fill="#E0407F" />
-            <span className="kid-card text-[#9E2A5B]">{josa(c.from, '이', '가')} 칭찬해 줬어!</span>
-            {isNew && <span className="kid-label rounded-full bg-[#E0407F] px-3 py-0.5 text-white">새 칭찬</span>}
-          </div>
-          {c.homeworkTitle && <p className="kid-label mt-1 text-[#9E2A5B]">「{c.homeworkTitle}」 잘했어</p>}
-          <p className={cx('mt-2 break-keep text-gray-800', isNew ? 'kid-title' : 'kid-card')}>{c.message}</p>
-        </div>
+      <div className="mb-3 flex items-center gap-2">
+        <Heart size={24} className={cx('text-[#E0407F]', hasNew && 'anim-heartbeat')} fill="#E0407F" />
+        <h2 className="kid-card text-[#9E2A5B]">엄마 아빠가 보낸 말</h2>
+        {hasNew && <span className="kid-label rounded-full bg-[#E0407F] px-3 py-0.5 text-white">새 칭찬</span>}
       </div>
 
-      {isNew ? (
-        <button onClick={thanks} className="kid-card mt-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-[28px] bg-[#E0407F] text-white transition-transform active:scale-95">
-          <Heart size={26} fill="#fff" /> 고마워!
-        </button>
-      ) : (
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <p className="kid-label text-[#9E2A5B]">
-            {left > 0 ? `숙제 ${left}개만 더 하면 또 칭찬받을 수 있어!` : '오늘도 정말 잘했어!'}
-          </p>
-          {cheers.length > 1 && (
-            <button onClick={() => setIdx((i) => (i + 1) % cheers.length)} className="kid-label shrink-0 rounded-full bg-white px-4 py-2 text-[#9E2A5B]">
-              다른 칭찬 {idx + 1}/{cheers.length}
-            </button>
-          )}
-        </div>
-      )}
+      <ul className="space-y-3">
+        {shown.map((c) => {
+          const fresh = c.at > seen
+          return (
+            <li key={c.at + c.message} className={cx('flex items-end gap-3', fresh && 'anim-pop')}>
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white text-[34px] shadow-card" aria-hidden>
+                {faceOf(c.from)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="kid-label mb-1 text-[#9E2A5B]">
+                  {c.from}
+                  {c.homeworkTitle && <span className="ml-2 rounded-full bg-white px-2 py-0.5">「{c.homeworkTitle}」</span>}
+                </p>
+                <div className={cx('relative rounded-[20px] rounded-bl-md px-5 py-3 break-keep shadow-card', fresh ? 'bg-white ring-2 ring-[#F27AA6]' : 'bg-white')}>
+                  <p className={cx('text-gray-800', fresh ? 'kid-title' : 'kid-card')}>{c.message}</p>
+                </div>
+                <p className="kid-label mt-1 text-gray-500">{whenText(c.at)}</p>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+
+      <div className="mt-4 flex items-center gap-3">
+        {hasNew ? (
+          <button onClick={thanks} className="kid-card flex min-h-14 flex-1 items-center justify-center gap-2 rounded-[28px] bg-[#E0407F] text-white transition-transform active:scale-95">
+            <Heart size={26} fill="#fff" /> 고마워!
+          </button>
+        ) : (
+          <p className="kid-label flex-1 text-[#9E2A5B]">{left > 0 ? `숙제 ${left}개만 더 하면 또 칭찬받을 수 있어!` : '오늘도 정말 잘했어!'}</p>
+        )}
+        {recentCheers.length > 3 && (
+          <button onClick={() => setAll((v) => !v)} className="kid-label shrink-0 rounded-full bg-white px-4 py-2 text-[#9E2A5B]">
+            {all ? '접기' : '이전 말 보기'}
+          </button>
+        )}
+      </div>
     </section>
   )
 }

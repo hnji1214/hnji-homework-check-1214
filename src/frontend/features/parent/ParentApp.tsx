@@ -1,6 +1,7 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BarChart2, CalendarDays, Gift, Home as HomeIcon, Menu } from 'lucide-react'
+import { PullIndicator, usePullRefresh } from '../shared/usePullRefresh'
 import { HeartRain } from '../shared/Burst'
 import { useApp } from '../store'
 import { Toast, cx } from '../shared/ui'
@@ -27,7 +28,9 @@ export default function ParentApp({ inviteCode }: { inviteCode?: string } = {}) 
   const [cheer, setCheer] = useState<CheerTarget | null>(null)
   const [hearts, setHearts] = useState(0)
   const mainRef = useRef<HTMLDivElement>(null)
+  const pullRef = useRef<HTMLDivElement>(null)
   const screen = stack[stack.length - 1]
+  const { pull, refreshing } = usePullRefresh(pullRef, () => app.reloadParent(), app.parentAuth === 'in' && screen.id !== 'homework')
   const clearToast = useCallback(() => setToast(null), [])
 
   const ctx: PCtx = {
@@ -74,7 +77,8 @@ export default function ParentApp({ inviteCode }: { inviteCode?: string } = {}) 
 
   return (
     <div className="font-parent relative flex h-full flex-col bg-gray-50 text-gray-800">
-      <div className="flex-1 overflow-hidden" style={{ zoom: app.largeText ? 1.125 : 1 }}>
+      <PullIndicator pull={pull} refreshing={refreshing} top={56} />
+      <div ref={pullRef} className="flex-1 overflow-hidden" style={{ zoom: app.largeText ? 1.125 : 1 }}>
         <div ref={mainRef} className="flex h-full flex-col">
           {screen.id === 'home' && <Home ctx={ctx} />}
           {screen.id === 'calendar' && <Calendar ctx={ctx} />}

@@ -6,6 +6,7 @@ import { ScaleContext } from '../shared/frame'
 import { Mascot, StarShape, Toast, cx } from '../shared/ui'
 import { Avatar } from '../shared/avatars'
 import { Burst, Confetti } from '../shared/Burst'
+import { PullIndicator, usePullRefresh } from '../shared/usePullRefresh'
 import { haptic, playSound, setSoundOn, soundOn } from '../shared/fx'
 import KidToday from './KidToday'
 import KidShop from './KidShop'
@@ -32,6 +33,7 @@ export default function KidApp() {
   const praiseTimer = useRef<number>(0)
 
   const clearToast = useCallback(() => setToast(null), [])
+  const { pull, refreshing } = usePullRefresh(mainRef, () => app.reloadKid(), app.kidAuth === 'in' && screen !== 'news')
 
   // 처음 열릴 때 세션을 확인한다 (아이 세션 -> 프로필 선택 -> 기기 연결 안내)
   const { initKid } = app
@@ -158,6 +160,8 @@ export default function KidApp() {
       ) : (
         <KidBackBar back="오늘" title="새 소식" onBack={() => go('today')} />
       )}
+
+      <PullIndicator pull={pull} refreshing={refreshing} top={withHeader ? 80 : 64} kid />
 
       <main ref={mainRef} className="no-scrollbar flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[720px] px-8 pt-6 pb-10">

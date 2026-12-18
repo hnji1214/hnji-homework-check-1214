@@ -30,7 +30,7 @@ export const GET = api('kid', async (c) => {
   const cheers = await q`
     select ch.message, ch.author_name, ch.created_at, hw.title as hw_title from cheers ch
     left join homeworks hw on hw.id = ch.homework_id
-    where ch.child_id = ${kid.childId} order by ch.created_at desc limit 3`
+    where ch.child_id = ${kid.childId} order by ch.created_at desc limit 12`
   const [unread] = await q`select count(*)::int as n from notifications where child_id = ${kid.childId} and read_at is null`
   const streak = await streakInfo(q, kid.childId, today)
   return ok({

@@ -8,7 +8,7 @@ export const GET = api('any', async (c) => {
   const q = db()
   const cur = decodeCursor(c.query.get('cursor'))
   const limit = pageLimit(c.query.get('limit'))
-  const mine = c.kid ? q`child_id = ${c.kid.childId}` : q`guardian_id = ${c.guardian!.id}`
+  const mine = c.kid ? q`child_id = ${c.kid.childId} and type <> 'CHEER'` : q`guardian_id = ${c.guardian!.id}`
   const rows = await q`
     select *, created_at::text as ts from notifications
     where ${mine} and created_at > now() - interval '90 days'
