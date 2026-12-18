@@ -28,7 +28,8 @@ export const GET = api('kid', async (c) => {
   const msgMap = new Map(msgs.map((m) => [m.targetId as string, m.msg as string | null]))
   const remaining = todayRows.filter((h) => h.status !== 'DONE').length
   const cheers = await q`
-    select ch.message, ch.author_name, ch.created_at from cheers ch
+    select ch.message, ch.author_name, ch.created_at, hw.title as hw_title from cheers ch
+    left join homeworks hw on hw.id = ch.homework_id
     where ch.child_id = ${kid.childId} order by ch.created_at desc limit 3`
   const [unread] = await q`select count(*)::int as n from notifications where child_id = ${kid.childId} and read_at is null`
   const streak = await streakInfo(q, kid.childId, today)
@@ -46,7 +47,7 @@ export const GET = api('kid', async (c) => {
     allDone: todayRows.length > 0 && remaining === 0,
     stars: await getSummary(q, kid.childId, true),
     bonus: await bonusProgress(q, kid.familyId, kid.childId, today),
-    recentCheers: cheers.map((x) => ({ message: x.message, authorName: x.authorName, createdAt: kstIso(x.createdAt) })),
+    recentCheers: cheers.map((x) => ({ message: x.message, authorName: x.authorName, homeworkTitle: x.hwTitle ?? null, createdAt: kstIso(x.createdAt) })),
     showWeeklyReviewCard: isoWeekday(today) >= 5,
     week: await weekStates(q, kid.childId, mondayOf(today)),
     streakDays: streak.current,

@@ -31,6 +31,7 @@ export type ParentAuth = 'boot' | 'login' | 'signup' | 'reset' | 'invite' | 'onb
 export type KidAuth = 'boot' | 'nodevice' | 'login' | 'in'
 export type BonusRule = { enabled: boolean; period: 'week' | 'month'; criterion: 'rate' | 'count'; percent: number; points: number }
 export type KidProfile = { id: string; name: string; avatar: AvatarKey; locked: boolean; lockedUntil: string | null }
+export type KidCheer = { message: string; from: string; homeworkTitle: string | null; at: string }
 export type KidHistory = { id: string; date: string; text: string; stars: number }
 
 /* ---------- API 응답 모양 (필요한 필드만) ---------- */
@@ -177,6 +178,7 @@ function useAppState() {
   const [child, setChild] = useState<{ id?: string; name: string; avatar: AvatarKey }>({ name: '', avatar: 'bear' })
 
   const [homework, setHomework] = useState<Homework[]>([])
+  const [recentCheers, setRecentCheers] = useState<KidCheer[]>([])
   const [dayCheers, setDayCheers] = useState<DayCheer[]>([])
   const [rewards, setRewards] = useState<Reward[]>([])
   const [rewardSeen, setRewardSeen] = useState<Reward[]>([])
@@ -674,6 +676,7 @@ function useAppState() {
         bonus: ApiBonus
         week: KidWeekDay[]
         streakDays: number
+        recentCheers?: { message: string; authorName: string; homeworkTitle: string | null; createdAt: string }[]
       }>('/api/child/today'),
       http.get<{ rewards: (ApiReward & { starsNeeded: number })[] }>('/api/child/rewards'),
       http.get<{ history: { type: string; text: string; stars: number; createdAt: string }[]; exchanges: ApiEx[] }>('/api/child/records?limit=50'),
@@ -704,6 +707,7 @@ function useAppState() {
     setPoints(t.stars)
     setBonusProg(t.bonus)
     setKidWeek(t.week)
+    setRecentCheers((t.recentCheers ?? []).map((c) => ({ message: c.message, from: c.authorName, homeworkTitle: c.homeworkTitle, at: c.createdAt })))
     setStreak(t.streakDays)
     setRewards(shop.rewards.map(toReward))
     setExchanges(rec.exchanges.map(toEx).filter((x): x is Exchange => !!x))
@@ -847,7 +851,7 @@ function useAppState() {
     reloadPoints: async () => { await Promise.all([loadHome(), loadLedger(), loadNotis()]) },
     initParent, initKid, login, signup, acceptInvite, logout, finishOnboarding, kidLogin, kidLogout, goKid, goParent,
     // 데이터
-    homework, dayCheers, rewards,
+    homework, dayCheers, recentCheers, rewards,
     allRewards: useMemo(() => [...rewards, ...rewardSeen.filter((s) => !rewards.some((r) => r.id === s.id))], [rewards, rewardSeen]),
     exchanges, balance, reserved, available, debt, ledger, notis, news, bonus, bonusProg, week, streak, recentBonus, kidWeek, kidHistory,
     // 동작
