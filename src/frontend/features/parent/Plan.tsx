@@ -50,10 +50,26 @@ function CheerActions({ id, text }: { id: string; text: string }) {
   )
 }
 
+/* ---------- 숙제 삭제: 확인 창을 거쳐 지우고, 지웠으면 true ---------- */
+function useDeleteHomework() {
+  const app = useApp()
+  const dialog = useDialog()
+  return async (h: Homework, following: boolean): Promise<boolean> => {
+    const sure = await dialog.confirm({
+      title: following ? `'${h.title}' 숙제를 이 날부터 모두 삭제할까요?` : `'${h.title}' 숙제를 삭제할까요?`,
+      body: following ? '완료한 숙제는 남아요. 되돌릴 수 없어요.' : h.done ? '받은 별도 함께 회수돼요. 되돌릴 수 없어요.' : '아이 화면에서도 사라지고 되돌릴 수 없어요.',
+      okLabel: '삭제',
+      danger: true,
+    })
+    if (!sure) return false
+    return h.seriesId && following ? app.deleteSeriesFollowing(h.seriesId, h.date) : app.deleteHomework(h.id)
+  }
+}
+
 /* ---------- 숙제 수정 / 이력 ---------- */
 function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose: () => void; onDone: (msg: string) => void }) {
   const app = useApp()
-  const dialog = useDialog()
+  const removeHomework = useDeleteHomework()
   const [subject, setSubject] = useState<SubjectKey>('etc')
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState('')
@@ -87,16 +103,8 @@ function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose
             disabled={busy}
             onClick={async () => {
               if (!h) return
-              const following = !!h.seriesId && scope === 'FOLLOWING'
-              const sure = await dialog.confirm({
-                title: following ? `'${h.title}' 숙제를 이 날부터 모두 삭제할까요?` : `'${h.title}' 숙제를 삭제할까요?`,
-                body: following ? '완료한 숙제는 남아요. 되돌릴 수 없어요.' : h.done ? '받은 별도 함께 회수돼요. 되돌릴 수 없어요.' : '아이 화면에서도 사라지고 되돌릴 수 없어요.',
-                okLabel: '삭제',
-                danger: true,
-              })
-              if (!sure) return
               setBusy(true)
-              const ok = h.seriesId && following ? await app.deleteSeriesFollowing(h.seriesId, h.date) : await app.deleteHomework(h.id)
+              const ok = await removeHomework(h, !!h.seriesId && scope === 'FOLLOWING')
               setBusy(false)
               if (ok) onDone('숙제를 삭제했어요')
             }}
@@ -824,6 +832,10 @@ export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: stri
 export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string }) {
   const app = useApp()
   const [date, setDate] = useState(initialDate)
+  const removeHomework = useDeleteHomework()
+  const remove = async (h: Homework, following: boolean) => {
+    if (await removeHomework(h, following)) ctx.toast('숙제를 삭제했어요')
+  }
   const [menu, setMenu] = useState<Homework | null>(null)
   const [edit, setEdit] = useState<{ h: Homework; toDone: boolean } | null>(null)
   const [editHw, setEditHw] = useState<Homework | null>(null)
@@ -957,6 +969,8 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
                   : { label: '제외하기 (완수율에서 빼요)', onClick: () => setExclude(menu) },
                 { label: '숙제 수정', onClick: () => setEditHw(menu) },
                 { label: '이력 보기', onClick: () => setHist(menu) },
+                { label: menu.seriesId ? '이 날만 삭제' : '숙제 삭제', danger: true, onClick: () => void remove(menu, false) },
+                ...(menu.seriesId ? [{ label: '이 날부터 모두 삭제', danger: true, onClick: () => void remove(menu, true) }] : []),
               ]
             : []
         }
