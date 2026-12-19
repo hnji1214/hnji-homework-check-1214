@@ -1359,7 +1359,7 @@
     "bySubject": [ { "name": "수학", "icon": "calculator", "doneCount": 5 } ],
     "starsEarned": 22,
     "cheers": [ { "message": "꾸준히 하는 모습 최고야", "authorName": "아빠", "createdAt": "..." } ],
-    "headline": "이번 주 숙제 12개 해냈어! 별 22개, 칭찬 3개 받았어",
+    "headline": "이번 주 숙제 12개 해냈어! 별 22개 모았어, 칭찬 3개 받았어",
     "hasPrevious": true
   }
 }

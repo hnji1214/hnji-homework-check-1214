@@ -289,6 +289,7 @@ async function main() {
   r = await mom.get(`/api/reports?from=${addDays(today, -30)}&to=${addDays(today, 30)}`); check('리포트', r.status === 200 && r.data.summary.total > 0 && r.data.bySubject.length > 0 && r.data.weeklyTrend.length === 8 && r.data.streak, r.data)
   r = await mom.get('/api/reports?from=2020-01-01&to=2026-12-31'); check('366일 초과 → 400', r.status === 400, r)
   r = await kid.get(`/api/child/weekly-review?weekStart=${mondayOf(today)}`); check('주간 돌아보기', r.status === 200 && typeof r.data.headline === 'string' && !('todoCount' in r.data), r.data)
+  { const wk = r.data.starsEarned, sm = (await kid.get('/api/points/summary')).data; check('돌아보기의 모은 별 = 쓴 별·차감 뺀 값 (첫 주라 내 별과 같음)', wk === sm.available, { wk, sm }) }
   r = await kid.get(`/api/child/weekly-review?weekStart=${addDays(mondayOf(today), -700)}`); check('가족 생성 이전 주 → 400', r.status === 400, r)
   r = await mom.get('/api/history?limit=5'); check('변경 이력 + 페이지', r.status === 200 && r.data.items.length === 5 && !!r.data.nextCursor, r.data?.items?.length)
   r = await mom.get(`/api/history?type=CHECK&targetId=${hw2}`); check('이력 필터', r.data?.items?.length > 0 && r.data.items.every((i) => i.type === 'CHECK'), r.data)

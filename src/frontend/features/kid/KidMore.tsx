@@ -172,18 +172,35 @@ export function KidWeekly() {
         </button>
       </div>
 
+      <section className="rounded-[28px] bg-kcard p-5">
+        <div className="grid grid-cols-7 gap-2">
+          {days.map((d) => (
+            <div key={d} className="flex flex-col items-center gap-2">
+              <span className={cx('kid-label', d === TODAY ? 'text-gray-800' : 'text-gray-600')}>{wd(d)}</span>
+              <span
+                className={cx('kid-label tnum flex h-10 w-10 items-center justify-center rounded-full', d === TODAY ? 'bg-kp-500 font-extrabold text-white' : 'text-gray-600')}
+                aria-current={d === TODAY ? 'date' : undefined}
+              >
+                {dayNum(d)}
+              </span>
+              <StarShape size={52} variant={stateOf(d)} stroke="#8A5A00" strokeWidth={1} />
+            </div>
+          ))}
+        </div>
+      </section>
+
       <section className="flex flex-col items-center gap-2 rounded-[28px] bg-gradient-to-br from-kp-100 to-kp-50 px-6 py-7 text-center">
         <Mascot size={96} mood="celebrate" />
         <p className="kid-display text-gray-800">{when} 숙제 {done}개 해냈어!</p>
         <p className="kid-body text-gray-800">
-          {when}에 별 {stars}개, 칭찬 {cheers.length}개 받았어
+          별 {stars}개 모으고, 칭찬 {cheers.length}개 받았어
         </p>
       </section>
 
       <div className="grid grid-cols-3 gap-4">
         {[
           { l: '해낸 숙제', v: done },
-          { l: `${when}에 받은 별`, v: stars },
+          { l: `${when}에 모은 별`, v: stars },
           { l: '받은 칭찬', v: cheers.length },
         ].map((s) => (
           <div key={s.l} className="rounded-[28px] bg-kcard p-5 text-center">
@@ -199,19 +216,9 @@ export function KidWeekly() {
         <div className="break-keep">
           <p className="kid-card text-star-ink">지금 내 별은 {available}개야</p>
           <p className="kid-body text-gray-800">
-            위에 있는 별은 {when}에 받은 별만 센 거야. 내 별은 전에 모은 별을 더하고, 선물로 바꾼 별은 빼서 숫자가 다를 수 있어.
+            {when}에 모은 별은 {when}에 받은 별에서 쓴 별을 뺀 거야.
+            {data && stars !== available && (isCurrent ? ' 내 별에는 지난주까지 모아 둔 별도 들어 있어서 숫자가 달라!' : ' 내 별은 다른 주에 모은 별까지 다 센 거라서 숫자가 달라!')}
           </p>
-        </div>
-      </section>
-
-      <section className="rounded-[28px] bg-kcard p-5">
-        <div className="grid grid-cols-7 gap-2">
-          {days.map((d) => (
-            <div key={d} className="flex flex-col items-center gap-2">
-              <span className={cx('kid-label', d === TODAY ? 'text-gray-800' : 'text-gray-600')}>{wd(d)}</span>
-              <StarShape size={52} variant={stateOf(d)} stroke="#8A5A00" strokeWidth={1} />
-            </div>
-          ))}
         </div>
       </section>
 

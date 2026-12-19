@@ -35,7 +35,7 @@ export const MILESTONES = [3, 7, 14, 30]
 export function weeklyHeadline(done: number, stars: number, cheers: number): string {
   if (done === 0) return '이번 주는 쉬어 가는 주였어. 다음 주에 같이 해 보자'
   const tail = cheers > 0 ? `, 칭찬 ${cheers}개 받았어` : ''
-  return `이번 주 숙제 ${done}개 해냈어! 별 ${stars}개${tail}`
+  return `이번 주 숙제 ${done}개 해냈어! 별 ${stars}개 모았어${tail}`
 }
 
 export const kidNotice = {
