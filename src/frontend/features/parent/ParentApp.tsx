@@ -12,6 +12,7 @@ import Rewards from './Rewards'
 import { Family, Notifications, Points, Report } from './Others'
 import { CheerSheet } from './sheets'
 import AuthFlow from './Auth'
+import { DialogProvider } from './Dialog'
 
 const TABS = [
   { id: 'home', label: '홈', icon: HomeIcon },
@@ -77,6 +78,7 @@ export default function ParentApp({ inviteCode }: { inviteCode?: string } = {}) 
 
   return (
     <div className="font-parent relative flex h-full flex-col bg-gray-50 text-gray-800">
+      <DialogProvider>
       <PullIndicator pull={pull} refreshing={refreshing} top={56} />
       <div ref={pullRef} className="flex-1 overflow-hidden" style={{ zoom: app.largeText ? 1.125 : 1 }}>
         <div ref={mainRef} className="flex h-full flex-col">
@@ -124,6 +126,7 @@ export default function ParentApp({ inviteCode }: { inviteCode?: string } = {}) 
         }} />
       {hearts > 0 && <HeartRain key={hearts} />}
       <Toast text={toast} onDone={clearToast} bottom={hideTabs ? 32 : 100} />
+      </DialogProvider>
     </div>
   )
 }

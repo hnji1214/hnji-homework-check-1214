@@ -7,6 +7,7 @@ import { applyLedger, netEarned } from './points'
 import { hwSelect } from './serialize'
 import { notifyChild } from './notify'
 import { kidNotice } from './kid-text'
+import { diffDays, todayKst } from './time'
 
 /** 숙제 1건 조회 (가족 격리: 다른 가족은 404). lock=true면 행 잠금 */
 export async function getHomework(q: Q, familyId: string, id: string, lock = false): Promise<Row> {
@@ -131,6 +132,21 @@ export async function unexcludeHomework(q: Q, familyId: string, hw: Row, actor: 
   if (hw.status !== 'EXCLUDED') throw new AppError('INVALID_STATE', { message: '제외 상태가 아닙니다.' })
   await q`update homeworks set status = 'TODO', exclude_reason = null where id = ${hw.id}`
   await logChange(q, { familyId, type: 'HOMEWORK', targetId: hw.id, summary: `${eulReul(hw.title)} 제외 취소`, before: { status: 'EXCLUDED' }, after: { status: 'TODO' }, actor })
+}
+
+/** 못 한 숙제를 다른 날로 옮긴다. 이름·과목·분량·별은 그대로, 날짜만 바뀐다. 호출 전 hw 행을 잠근 상태여야 한다 */
+export async function moveHomework(q: Q, familyId: string, hw: Row, toDate: string, actor: Actor): Promise<void> {
+  const today = todayKst()
+  if (hw.seriesId) throw new AppError('INVALID_STATE', { message: '반복 숙제는 다음 반복분과 겹쳐서 옮길 수 없어요.' })
+  if (hw.status !== 'TODO') throw new AppError('INVALID_STATE', { message: '완료했거나 제외한 숙제는 옮길 수 없어요.' })
+  if (hw.dueDate > today) throw new AppError('INVALID_STATE', { message: '아직 날짜가 되지 않은 숙제예요.' })
+  if (toDate < today || toDate <= hw.dueDate) throw new AppError('VALIDATION_ERROR', { fields: { toDate: '원래 날짜보다 뒤, 오늘 이후 날짜를 골라 주세요.' } })
+  if (diffDays(toDate, today) > 366) throw new AppError('VALIDATION_ERROR', { fields: { toDate: '1년 안의 날짜를 골라 주세요.' } })
+  await q`update homeworks set due_date = ${toDate} where id = ${hw.id}`
+  await logChange(q, {
+    familyId, type: 'HOMEWORK', targetId: hw.id, summary: `${eulReul(hw.title)} ${hw.dueDate}에서 ${toDate}로 옮김`,
+    before: { dueDate: hw.dueDate }, after: { action: 'MOVE', fromDate: hw.dueDate, toDate }, actor,
+  })
 }
 
 /** 논리 삭제 (D-5): 완료였다면 회수, 연결된 칭찬은 물리 삭제 */

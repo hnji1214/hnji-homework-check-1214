@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { AlertCircle, Check, ChevronRight, Circle, Heart, Info, X } from 'lucide-react'
 import { useApp } from '../store'
 import { SUBJECTS, TODAY, josa, longDate } from '../data'
-import { RewardIcon, StarShape, SubjectIcon } from '../shared/ui'
+import { Raw, RewardIcon, StarShape, SubjectIcon } from '../shared/ui'
 import { Btn, Card, PHeader, SectionHead, type PCtx } from './pui'
 import { RejectSheet } from './sheets'
 import { MoodFace } from '../shared/MoodFace'
@@ -138,7 +138,7 @@ export default function Home({ ctx }: { ctx: PCtx }) {
                     <SubjectIcon subject={h.subject} size={40} />
                     <div className="min-w-0 flex-1">
                       <p className="t-strong truncate text-gray-800">
-                        <span style={{ color: SUBJECTS[h.subject].fg }}>[{SUBJECTS[h.subject].name}]</span> {h.title} {h.amount}
+                        <span style={{ color: SUBJECTS[h.subject].fg }}>[{SUBJECTS[h.subject].name}]</span> <Raw>{h.title}</Raw> {h.amount}
                       </p>
                       {h.done ? (
                         <p className="t-caption flex items-center gap-1 text-done-text">
@@ -146,7 +146,7 @@ export default function Home({ ctx }: { ctx: PCtx }) {
                         </p>
                       ) : (
                         <p className="t-caption flex items-center gap-1 text-gray-600">
-                          <Circle size={13} strokeWidth={2.5} /> 아직
+                          <Circle size={13} strokeWidth={2.5} /> 아직{h.moved && ` · ${h.moved}번 미뤄짐`}
                         </p>
                       )}
                     </div>

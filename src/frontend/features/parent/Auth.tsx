@@ -6,7 +6,8 @@ import { http, isApiError } from '@/lib/client/api'
 import { SUBJECTS, SUBJECT_ORDER } from '../data'
 import { Mascot, SubjectIcon, cx } from '../shared/ui'
 import { AVATARS, Avatar, type AvatarKey } from '../shared/avatars'
-import { Btn, Label, Segmented, Stepper, inputCls } from './pui'
+import { Btn, FieldError, Label, Segmented, Stepper, inputCls, inputErrCls, overText } from './pui'
+import { INVITE_CODE_RE, PASSWORD_HINT, PASSWORD_MAX, PASSWORD_MIN, type InviteInvalidReason } from '@/lib/shared/limits'
 
 type Toast = (t: string) => void
 
@@ -21,6 +22,7 @@ function Field({
   error,
   hint,
   autoComplete,
+  onBlur,
 }: {
   label: string
   required?: boolean
@@ -31,6 +33,7 @@ function Field({
   error?: string
   hint?: string
   autoComplete?: string
+  onBlur?: () => void
 }) {
   const [show, setShow] = useState(false)
   const isPw = type === 'password'
@@ -44,8 +47,10 @@ function Field({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           autoComplete={autoComplete}
+          onBlur={onBlur}
+          aria-label={label}
           aria-invalid={!!error}
-          className={cx(inputCls, isPw && 'pr-12', error && 'border-2 border-danger-text px-[13px] focus:border-danger-text')}
+          className={cx(inputCls, isPw && 'pr-12', error && inputErrCls)}
         />
         {isPw && (
           <button
@@ -59,9 +64,7 @@ function Field({
         )}
       </div>
       {error ? (
-        <p className="t-caption mt-1.5 flex items-center gap-1 text-danger-text">
-          <AlertCircle size={15} /> {error}
-        </p>
+        <FieldError>{error}</FieldError>
       ) : (
         hint && <p className="t-caption mt-1.5 text-gray-600">{hint}</p>
       )}
@@ -108,6 +111,25 @@ function Logo({ size = 88 }: { size?: number }) {
   )
 }
 
+/** 입력값 검사 문구. 빈 문자열이면 통과 */
+const emailErrOf = (v: string) => (!v.trim() ? '이메일을 적어 주세요' : emailOk(v.trim()) ? '' : '이메일 형식을 확인해 주세요 (예: mom@example.com)')
+const newPwErrOf = (v: string) => (v.length < PASSWORD_MIN ? `${PASSWORD_HINT}으로 만들어 주세요${v ? ` (지금 ${v.length}자)` : ''}` : v.length > PASSWORD_MAX ? `${PASSWORD_MAX}자까지 쓸 수 있어요` : '')
+const nameErrOf = (v: string, max: number, empty: string) => (v.trim() ? overText(v, max) : empty)
+
+/** 칸을 벗어나거나 제출을 눌렀을 때부터 그 칸의 오류를 보여 준다. 서버가 돌려준 칸별 오류는 값을 고치면 사라진다 */
+function useFieldErrors<K extends string>(local: Record<K, string>) {
+  const [touched, setTouched] = useState<Partial<Record<K, boolean>>>({})
+  const [server, setServer] = useState<Partial<Record<K, string>>>({})
+  return {
+    ok: !Object.values(local).some(Boolean),
+    of: (k: K) => (touched[k] && local[k]) || server[k] || '',
+    touch: (k: K) => () => setTouched((t) => ({ ...t, [k]: true })),
+    touchAll: () => setTouched(Object.fromEntries(Object.keys(local).map((k) => [k, true])) as Record<K, boolean>),
+    clear: (k: K) => setServer((s) => ({ ...s, [k]: undefined })),
+    setServer,
+  }
+}
+
 const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
 /** 비동기 작업 중 표시. 끝나면 로딩을 해제한다 */
 function useBusy() {
@@ -149,13 +171,13 @@ function Login() {
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [err, setErr] = useState('')
-  const [emailErr, setEmailErr] = useState('')
+  const f = useFieldErrors({ email: emailErrOf(email), password: pw ? '' : '비밀번호를 적어 주세요' })
   const { loading, run } = useBusy()
 
   const submit = async () => {
     setErr('')
-    if (!emailOk(email)) return setEmailErr('이메일 형식을 확인해 주세요')
-    setEmailErr('')
+    f.touchAll()
+    if (!f.ok) return
     const e = await run(() => app.login(email.trim(), pw))
     if (!e) return
     setErr(e.code === 'INVALID_CREDENTIALS' ? '이메일 또는 비밀번호가 맞지 않아요' : e.code === 'RATE_LIMITED' ? '시도가 너무 많아요. 잠시 뒤에 다시 해 주세요' : e.message)
@@ -172,10 +194,10 @@ function Login() {
         }}
       >
         {err && <ErrorBox>{err}</ErrorBox>}
-        <Field label="이메일" type="email" value={email} onChange={setEmail} placeholder="mom@example.com" error={emailErr} autoComplete="email" />
-        <Field label="비밀번호" type="password" value={pw} onChange={setPw} placeholder="8자 이상" autoComplete="current-password" />
+        <Field label="이메일" type="email" value={email} onChange={setEmail} placeholder="mom@example.com" error={f.of('email')} onBlur={email ? f.touch('email') : undefined} autoComplete="email" />
+        <Field label="비밀번호" type="password" value={pw} onChange={setPw} placeholder={PASSWORD_HINT} error={f.of('password')} autoComplete="current-password" />
         <div className="pt-2">
-          <SubmitBtn loading={loading} disabled={!email || !pw} onClick={submit}>
+          <SubmitBtn loading={loading} onClick={submit}>
             로그인
           </SubmitBtn>
         </div>
@@ -214,23 +236,24 @@ function Signup() {
   const [family, setFamily] = useState('')
   const [exists, setExists] = useState(false)
   const [other, setOther] = useState('')
-  const [tried, setTried] = useState(false)
   const { loading, run } = useBusy()
-  const errs = {
-    email: tried && !emailOk(email) ? '이메일 형식을 확인해 주세요' : '',
-    pw: tried && pw.length < 8 ? '8자 이상으로 만들어 주세요' : '',
-  }
-  const filled = email && pw && name.trim() && family.trim()
+  const f = useFieldErrors({
+    email: emailErrOf(email),
+    password: newPwErrOf(pw),
+    displayName: nameErrOf(name, 10, '부르는 이름을 적어 주세요'),
+    familyName: nameErrOf(family, 20, '가족 이름을 적어 주세요'),
+  })
 
   const submit = async () => {
-    setTried(true)
+    f.touchAll()
     setExists(false)
     setOther('')
-    if (!emailOk(email) || pw.length < 8) return
+    if (!f.ok) return
     const e = await run(() => app.signup({ email: email.trim(), password: pw, displayName: name.trim(), familyName: family.trim() }))
     if (!e) return
     if (e.code === 'EMAIL_EXISTS') setExists(true)
-    else setOther(e.fields ? Object.values(e.fields)[0] : e.message)
+    else if (e.fields) f.setServer(e.fields)
+    else setOther(e.message)
   }
 
   return (
@@ -246,17 +269,17 @@ function Signup() {
             </button>
           </ErrorBox>
         )}
-        <Field label="이메일" required type="email" value={email} onChange={setEmail} placeholder="mom@example.com" error={errs.email} autoComplete="email" />
-        <Field label="비밀번호" required type="password" value={pw} onChange={setPw} hint="8자 이상, 특수문자도 쓸 수 있어요" error={errs.pw} autoComplete="new-password" />
-        <Field label="나를 부르는 이름" required value={name} onChange={setName} placeholder="예: 엄마" hint="아이 화면에 '엄마가 칭찬을 보냈어!'처럼 보여요" />
-        <Field label="가족 이름" required value={family} onChange={setFamily} placeholder="예: 우리집" />
+        <Field label="이메일" required type="email" value={email} onChange={(v) => { setEmail(v); f.clear('email') }} onBlur={f.touch('email')} placeholder="mom@example.com" error={f.of('email')} autoComplete="email" />
+        <Field label="비밀번호" required type="password" value={pw} onChange={(v) => { setPw(v); f.clear('password') }} onBlur={f.touch('password')} hint={`${PASSWORD_HINT}, 특수문자도 쓸 수 있어요`} error={f.of('password')} autoComplete="new-password" />
+        <Field label="나를 부르는 이름" required value={name} onChange={(v) => { setName(v); f.clear('displayName') }} onBlur={f.touch('displayName')} error={name.trim() ? overText(name, 10) || f.of('displayName') : f.of('displayName')} placeholder="예: 엄마" hint="아이 화면에 '엄마가 칭찬을 보냈어!'처럼 보여요" />
+        <Field label="가족 이름" required value={family} onChange={(v) => { setFamily(v); f.clear('familyName') }} onBlur={f.touch('familyName')} error={family.trim() ? overText(family, 20) || f.of('familyName') : f.of('familyName')} placeholder="예: 우리집" />
         <div className="rounded-[12px] bg-sky-50 px-4 py-3">
           <p className="t-strong text-gray-800">초대를 받으셨나요?</p>
           <p className="t-caption mt-0.5 text-gray-600">초대 링크를 열면 가족에 바로 합류해요.</p>
         </div>
       </div>
       <div className="border-t border-gray-200 px-5 pt-3 pb-6">
-        <SubmitBtn loading={loading} disabled={!filled} onClick={submit}>
+        <SubmitBtn loading={loading} onClick={submit}>
           가족 만들기
         </SubmitBtn>
       </div>
@@ -270,9 +293,12 @@ function Reset() {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [err, setErr] = useState('')
+  const f = useFieldErrors({ email: emailErrOf(email) })
   const { loading, run } = useBusy()
   const send = async () => {
     setErr('')
+    f.touchAll()
+    if (!f.ok) return
     try {
       await run(() => http.post('/api/auth/password-reset', { email: email.trim() }))
       setSent(true)
@@ -303,8 +329,8 @@ function Reset() {
           <div className="space-y-5">
             <p className="t-body text-gray-600">가입한 이메일을 적어 주시면 비밀번호를 바꿀 수 있는 링크를 보내 드려요.</p>
             {err && <ErrorBox>{err}</ErrorBox>}
-            <Field label="이메일" type="email" value={email} onChange={setEmail} placeholder="mom@example.com" />
-            <SubmitBtn loading={loading} disabled={!emailOk(email)} onClick={send}>
+            <Field label="이메일" type="email" value={email} onChange={setEmail} onBlur={email ? f.touch('email') : undefined} error={f.of('email')} placeholder="mom@example.com" />
+            <SubmitBtn loading={loading} onClick={send}>
               재설정 메일 보내기
             </SubmitBtn>
           </div>
@@ -315,7 +341,20 @@ function Reset() {
 }
 
 /* ---------- SCR-015 초대 수락 ---------- */
-const lastSegment = (v: string) => v.trim().replace(/\/+$/, '').split('/').pop() ?? ''
+/** 붙여 넣은 글에서 초대 코드를 찾는다. 링크 전체, 앞뒤에 말이 섞인 메시지, 코드만 있는 경우를 받고 형식이 다르면 null */
+const inviteCodeOf = (v: string) => {
+  const code = /\/invite\/([^\s/?#]+)/.exec(v)?.[1] ?? v.trim()
+  return INVITE_CODE_RE.test(code) ? code : null
+}
+const INVITE_FORMAT_ERR = '초대 링크 형식이 아니에요. .../invite/ 뒤 글자까지 링크 전체를 붙여 넣어 주세요'
+const INVITE_BAD: Record<InviteInvalidReason, string> = {
+  MALFORMED: '초대 링크 형식이 아니에요. 링크가 중간에 잘리지 않았는지 확인하고 전체를 다시 붙여 넣어 주세요',
+  NOT_FOUND: '없는 초대 링크예요. 링크가 정확한지 확인해 주세요',
+  USED: '이미 사용한 초대 링크예요. 링크는 한 번만 쓸 수 있어요. 보내 준 분께 새 링크를 부탁해 주세요',
+  EXPIRED: '기간이 지난 초대 링크예요. 보내 준 분께 새 링크를 부탁해 주세요',
+  REVOKED: '보낸 분이 취소한 초대 링크예요. 보내 준 분께 새 링크를 부탁해 주세요',
+}
+const inviteBadText = (data?: Record<string, unknown>) => INVITE_BAD[data?.reason as InviteInvalidReason] ?? '쓸 수 없는 초대 링크예요. 보내 준 분께 새 링크를 부탁해 주세요'
 type InviteInfo = { familyName: string; inviterName: string; inviteeLabel: string | null; expiresAt: string }
 
 function Invite({ toast }: { toast: Toast }) {
@@ -341,15 +380,23 @@ function Invite({ toast }: { toast: Toast }) {
         setInfo(d)
         setName((n) => n || d.inviteeLabel || '')
       })
-      .catch((e) => setBad(isApiError(e, 'INVITE_INVALID') ? '만료됐거나 이미 쓴 초대 링크예요. 보내 준 분께 새 링크를 부탁해 주세요' : isApiError(e) ? e.message : '잠깐 문제가 생겼어요'))
+      .catch((e) => setBad(isApiError(e, 'INVITE_INVALID') ? inviteBadText(e.data) : isApiError(e) ? e.message : '잠깐 문제가 생겼어요'))
   }, [inviteCode])
 
   const until = info ? `${Number(info.expiresAt.slice(5, 7))}월 ${Number(info.expiresAt.slice(8, 10))}일까지 쓸 수 있어요` : ''
-  const ok = emailOk(email) && pw.length >= 8 && (tab === 'have' || name.trim())
+  const f = useFieldErrors({
+    email: emailErrOf(email),
+    password: tab === 'new' ? newPwErrOf(pw) : pw ? '' : '비밀번호를 적어 주세요',
+    displayName: tab === 'new' ? nameErrOf(name, 10, '부를 이름을 적어 주세요') : '',
+  })
+  const [linkTried, setLinkTried] = useState(false)
+  const linkErr = !raw.trim() ? (linkTried ? '초대 링크를 붙여 넣어 주세요' : '') : inviteCodeOf(raw) ? '' : INVITE_FORMAT_ERR
 
   const accept = async () => {
     if (!inviteCode) return
     setErr('')
+    f.touchAll()
+    if (!f.ok) return
     const e = await run(() => app.acceptInvite(inviteCode, { mode: tab === 'new' ? 'SIGNUP' : 'LOGIN', email: email.trim(), password: pw, displayName: name.trim() }))
     if (!e) return toast(`"${info?.familyName ?? '우리집'}"에 합류했어요`)
     if (e.code === 'EMAIL_EXISTS') {
@@ -357,8 +404,9 @@ function Invite({ toast }: { toast: Toast }) {
       setErr('이미 가입된 이메일이에요. 비밀번호를 넣고 합류해 주세요')
     } else if (e.code === 'INVALID_CREDENTIALS') setErr('이메일 또는 비밀번호가 맞지 않아요')
     else if (e.code === 'ALREADY_IN_FAMILY') setErr('이미 다른 가족에 속한 계정이에요')
-    else if (e.code === 'INVITE_INVALID') setBad('만료됐거나 이미 쓴 초대 링크예요')
-    else setErr(e.fields ? Object.values(e.fields)[0] : e.message)
+    else if (e.code === 'INVITE_INVALID') setBad(inviteBadText(e.data))
+    else if (e.fields) f.setServer(e.fields)
+    else setErr(e.message)
   }
 
   return (
@@ -368,13 +416,24 @@ function Invite({ toast }: { toast: Toast }) {
         {!inviteCode ? (
           <div className="space-y-4">
             <p className="t-body text-gray-600">받은 초대 링크를 붙여 넣어 주세요.</p>
-            <Field label="초대 링크" value={raw} onChange={setRaw} placeholder="https://.../invite/..." />
-            <SubmitBtn disabled={!lastSegment(raw)} onClick={() => app.openInvite(lastSegment(raw))}>
+            <Field label="초대 링크" value={raw} onChange={setRaw} placeholder="https://.../invite/..." error={linkErr} />
+            <SubmitBtn
+              onClick={() => {
+                setLinkTried(true)
+                const code = inviteCodeOf(raw)
+                if (code) app.openInvite(code)
+              }}
+            >
               확인하기
             </SubmitBtn>
           </div>
         ) : bad ? (
-          <ErrorBox>{bad}</ErrorBox>
+          <div className="space-y-4">
+            <ErrorBox>{bad}</ErrorBox>
+            <Btn variant="secondary" size="lg" className="w-full" onClick={() => app.openInvite(null)}>
+              다른 링크 넣기
+            </Btn>
+          </div>
         ) : !info ? (
           <div className="flex justify-center py-16">
             <Loader2 size={28} className="animate-spin text-gray-400" aria-label="불러오는 중" />
@@ -401,16 +460,16 @@ function Invite({ toast }: { toast: Toast }) {
             </div>
             <div className="mt-5 space-y-4">
               {err && <ErrorBox>{err}</ErrorBox>}
-              <Field label="이메일" required type="email" value={email} onChange={setEmail} placeholder="grandma@example.com" autoComplete="email" />
-              <Field label="비밀번호" required type="password" value={pw} onChange={setPw} placeholder="8자 이상" autoComplete={tab === 'new' ? 'new-password' : 'current-password'} />
-              {tab === 'new' && <Field label="부를 이름" required value={name} onChange={setName} hint="아이 화면에 이 이름으로 보여요" />}
+              <Field label="이메일" required type="email" value={email} onChange={(v) => { setEmail(v); f.clear('email') }} onBlur={f.touch('email')} error={f.of('email')} placeholder="grandma@example.com" autoComplete="email" />
+              <Field label="비밀번호" required type="password" value={pw} onChange={(v) => { setPw(v); f.clear('password') }} onBlur={f.touch('password')} error={f.of('password')} placeholder={PASSWORD_HINT} autoComplete={tab === 'new' ? 'new-password' : 'current-password'} />
+              {tab === 'new' && <Field label="부를 이름" required value={name} onChange={(v) => { setName(v); f.clear('displayName') }} onBlur={f.touch('displayName')} error={f.of('displayName')} hint="아이 화면에 이 이름으로 보여요" />}
             </div>
           </>
         )}
       </div>
       {inviteCode && info && !bad && (
         <div className="border-t border-gray-200 px-5 pt-3 pb-6">
-          <SubmitBtn loading={loading} disabled={!ok} onClick={accept}>
+          <SubmitBtn loading={loading} onClick={accept}>
             가족에 합류하기
           </SubmitBtn>
         </div>
@@ -491,7 +550,8 @@ function Onboarding({ toast }: { toast: Toast }) {
 
   const mismatch = pin.length === 4 && pin2.length === 4 && pin !== pin2
   const weak = pin.length === 4 && WEAK.includes(pin)
-  const step1Ok = name.trim() && pin.length === 4 && pin === pin2
+  const nameErr = overText(name, 10)
+  const step1Ok = name.trim() && !nameErr && pin.length === 4 && pin === pin2
   const titles = ['우리 아이를 소개해 주세요', '이렇게 시작할게요', '이 기기를 누가 쓰나요?']
 
   async function finish() {
@@ -536,7 +596,7 @@ function Onboarding({ toast }: { toast: Toast }) {
         )}
         {step === 1 && (
           <div className="anim-fade space-y-6">
-            <Field label="이름 또는 별명" required value={name} onChange={setName} placeholder="예: 민지" />
+            <Field label="이름 또는 별명" required value={name} onChange={setName} error={nameErr} placeholder="예: 민지" />
             <div>
               <Label required>아바타 고르기</Label>
               <div className="grid grid-cols-4 gap-2">

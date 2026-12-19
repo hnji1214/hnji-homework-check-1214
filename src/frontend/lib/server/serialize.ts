@@ -2,10 +2,16 @@
 import type { Q, Row } from './db'
 import { kstIso } from './time'
 
-/** 숙제 + 과목 + 체크한 사람 이름 조인 (뒤에 where 를 붙여 사용) */
+/** 숙제 + 과목 + 체크한 사람 이름 조인 (뒤에 where 를 붙여 사용). 미룬 횟수·직전 날짜는 변경 이력(추가 전용)에서 센다 */
 export const hwSelect = (q: Q) => q`
   select h.*, s.name as subject_name, s.icon as subject_icon, s.color as subject_color,
-         cc.name as checked_child_name, gg.display_name as checked_guardian_name
+         cc.name as checked_child_name, gg.display_name as checked_guardian_name,
+         (select count(*)::int from change_logs cl
+            where cl.family_id = h.family_id and cl.target_id = h.id and cl.after_data->>'action' = 'MOVE') as move_count,
+         (select cl.after_data->>'fromDate' from change_logs cl
+            where cl.family_id = h.family_id and cl.target_id = h.id and cl.after_data->>'action' = 'MOVE'
+              and cl.after_data->>'toDate' = h.due_date::text
+            order by cl.created_at desc limit 1) as moved_from
   from homeworks h
   join subjects s on s.id = h.subject_id
   left join children cc on cc.id = h.checked_by_child_id
@@ -34,6 +40,8 @@ export function serializeHomework(r: Row) {
     checkedBy,
     checkedAt: kstIso(r.checkedAt),
     sortOrder: r.sortOrder,
+    moveCount: r.moveCount ?? 0,
+    movedFrom: r.movedFrom ?? null,
     proof: { memo: r.proofMemo, photoUrl: null },
     updatedAt: kstIso(r.updatedAt),
   }

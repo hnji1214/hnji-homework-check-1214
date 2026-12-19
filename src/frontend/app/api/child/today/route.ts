@@ -41,7 +41,7 @@ export const GET = api('kid', async (c) => {
     today: todayRows.map((h) => ({
       id: h.id, subject: { name: h.subjectName, icon: h.subjectIcon, color: h.subjectColor },
       title: h.title, amount: h.amount, points: h.points, done: h.status === 'DONE', canCheck: true,
-      sortOrder: h.sortOrder, messageFromGuardian: msgMap.get(h.id) ?? null,
+      fromYesterday: h.movedFrom === addDays(today, -1), sortOrder: h.sortOrder, messageFromGuardian: msgMap.get(h.id) ?? null,
     })),
     upcoming: rows.filter((h) => h.dueDate > today).slice(0, 20).map((h) => ({ id: h.id, subject: { name: h.subjectName, icon: h.subjectIcon, color: h.subjectColor }, title: h.title, amount: h.amount, points: h.points, dueDate: h.dueDate, done: h.status === 'DONE', canCheck: true })),
     remaining,

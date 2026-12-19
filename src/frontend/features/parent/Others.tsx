@@ -6,7 +6,8 @@ import { errText, http } from '@/lib/client/api'
 import { AVATARS, Avatar, type AvatarKey } from '../shared/avatars'
 import { SUBJECTS, TODAY, WEEK, addDays, iso, mdShort, parse, subjectKeyOf, type LedgerType } from '../data'
 import { Laurel, Sheet, StarShape, SubjectIcon, Switch, cx } from '../shared/ui'
-import { Btn, Card, Chip, Label, PHeader, SectionHead, Segmented, Stepper, inputCls, type PCtx } from './pui'
+import { Btn, Card, Chip, Label, PHeader, SectionHead, Segmented, Stepper, FieldError, inputCls, inputErrCls, overText, type PCtx } from './pui'
+import { useDialog } from './Dialog'
 
 /* ---------- 과목 관리 (보이기/숨기기) ---------- */
 function SubjectsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -227,8 +228,20 @@ type FamilyData = {
 type Device = { id: string; label: string; lastUsedAt: string | null; isCurrent: boolean }
 type Invite = { id: string; inviteeLabel: string | null; url: string; expiresAt: string }
 
+/** 설정 한 줄. Family 밖에 둔다: 안에 두면 다시 그릴 때마다(8초 자동 동기화 포함) 버튼이 새로 만들어져 누르던 클릭이 사라진다 */
+function Row({ icon, label, onClick, right }: { icon: React.ReactNode; label: string; onClick?: () => void; right?: React.ReactNode }) {
+  return (
+    <div onClick={onClick} className={cx('flex min-h-14 items-center gap-3 px-4', onClick && 'cursor-pointer hover:bg-gray-50')}>
+      <span className="text-gray-600">{icon}</span>
+      <span className="t-body flex-1 text-gray-800">{label}</span>
+      {right ?? (onClick && <ChevronRight size={20} className="text-gray-400" />)}
+    </div>
+  )
+}
+
 export function Family({ ctx }: { ctx: PCtx }) {
   const app = useApp()
+  const dialog = useDialog()
   const [fam, setFam] = useState<FamilyData | null>(null)
   const [devices, setDevices] = useState<Device[]>([])
   const [invites, setInvites] = useState<Invite[]>([])
@@ -295,13 +308,6 @@ export function Family({ ctx }: { ctx: PCtx }) {
     }
   }
 
-  const Row = ({ icon, label, onClick, right }: { icon: React.ReactNode; label: string; onClick?: () => void; right?: React.ReactNode }) => (
-    <div onClick={onClick} className={cx('flex min-h-14 items-center gap-3 px-4', onClick && 'cursor-pointer hover:bg-gray-50')}>
-      <span className="text-gray-600">{icon}</span>
-      <span className="t-body flex-1 text-gray-800">{label}</span>
-      {right ?? (onClick && <ChevronRight size={20} className="text-gray-400" />)}
-    </div>
-  )
   const child = fam?.child ?? { id: '', name: app.child.name, avatar: app.child.avatar, locked: false }
 
   return (
@@ -341,8 +347,9 @@ export function Family({ ctx }: { ctx: PCtx }) {
                     variant="ghost"
                     size="sm"
                     className="text-gray-600"
-                    onClick={() => {
-                      if (window.confirm(`'${d.label}' 연결을 해제할까요? 이 기기의 아이 화면은 바로 로그아웃돼요.`)) void act(() => http.del(`/api/devices/${d.id}`).then(() => undefined), '연결을 해제했어요')
+                    disabled={busy}
+                    onClick={async () => {
+                      if (await dialog.confirm({ title: `'${d.label}' 연결을 해제할까요?`, body: '이 기기의 아이 화면은 바로 로그아웃돼요.', okLabel: '해제', danger: true })) void act(() => http.del(`/api/devices/${d.id}`).then(() => undefined), '연결을 해제했어요')
                     }}
                   >
                     해제
@@ -374,8 +381,9 @@ export function Family({ ctx }: { ctx: PCtx }) {
                     variant="ghost"
                     size="sm"
                     className="text-gray-600"
-                    onClick={() => {
-                      if (window.confirm(`${g.displayName}님을 가족에서 내보낼까요?`)) void act(() => http.del(`/api/family/members/${g.id}`).then(() => undefined), '내보냈어요')
+                    disabled={busy}
+                    onClick={async () => {
+                      if (await dialog.confirm({ title: `${g.displayName}님을 가족에서 내보낼까요?`, okLabel: '내보내기', danger: true })) void act(() => http.del(`/api/family/members/${g.id}`).then(() => undefined), '내보냈어요')
                     }}
                   >
                     내보내기
@@ -399,7 +407,7 @@ export function Family({ ctx }: { ctx: PCtx }) {
                   <button onClick={() => void copy(i.url)} className="font-semibold text-sky-700">
                     링크 복사
                   </button>
-                  <button aria-label="초대 폐기" onClick={() => void act(() => http.del(`/api/invites/${i.id}`).then(() => undefined), '초대를 폐기했어요')} className="text-gray-500">
+                  <button aria-label="초대 폐기" onClick={async () => { if (await dialog.confirm({ title: '이 초대를 폐기할까요?', body: '보낸 링크를 더는 쓸 수 없어요.', okLabel: '폐기', danger: true })) void act(() => http.del(`/api/invites/${i.id}`).then(() => undefined), '초대를 폐기했어요') }} className="text-gray-500">
                     <Trash2 size={14} />
                   </button>
                 </li>
@@ -598,6 +606,7 @@ export function Family({ ctx }: { ctx: PCtx }) {
         <p className="t-body mb-3 text-gray-800">아이, 숙제, 포인트, 상점 등 가족의 모든 기록이 지워지고 되돌릴 수 없어요.</p>
         <Label>확인을 위해 가족 이름 &quot;{fam?.family.name}&quot;을 입력해 주세요</Label>
         <input className={inputCls} value={confirmName} onChange={(e) => setConfirmName(e.target.value)} />
+        <FieldError>{confirmName && !fam?.family.name.startsWith(confirmName) && '가족 이름과 달라요'}</FieldError>
       </Sheet>
     </>
   )
@@ -702,7 +711,7 @@ export function Points({ ctx }: { ctx: PCtx }) {
             <Btn
               size="lg"
               className="flex-1"
-              disabled={!reason.trim()}
+              disabled={!reason.trim() || !!overText(reason, 30)}
               onClick={async () => {
                 const ok = await app.adjustPoints(sign === 'plus' ? amt : -amt, reason.trim(), visible)
                 if (!ok) return
@@ -731,7 +740,8 @@ export function Points({ ctx }: { ctx: PCtx }) {
           </div>
           <div>
             <Label required>사유</Label>
-            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="예: 동생을 도와줘서" className={inputCls} />
+            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="예: 동생을 도와줘서" className={cx(inputCls, overText(reason, 30) && inputErrCls)} />
+            <FieldError>{overText(reason, 30)}</FieldError>
           </div>
           {sign === 'plus' ? (
             <label className="t-body flex items-center gap-2 text-gray-800">

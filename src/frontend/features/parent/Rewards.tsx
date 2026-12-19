@@ -5,7 +5,8 @@ import { useApp, type BonusRule } from '../store'
 import { REWARD_ICONS, WEEK, mdShort, type Exchange, type Reward, type RewardIconKey } from '../data'
 import { errText, http } from '@/lib/client/api'
 import { RewardIcon, Sheet, StarShape, Switch, cx } from '../shared/ui'
-import { Btn, Card, Chip, Label, PHeader, Stepper, inputCls, type PCtx } from './pui'
+import { Btn, Card, Chip, Label, PHeader, Stepper, FieldError, inputCls, inputErrCls, overText, type PCtx } from './pui'
+import { useDialog } from './Dialog'
 import { ActionSheet, RejectSheet } from './sheets'
 
 type Tab = 'exchange' | 'shop' | 'bonus'
@@ -57,6 +58,7 @@ export default function Rewards({ ctx, tab: initial }: { ctx: PCtx; tab: Tab }) 
 /* ---------- SCR-009 교환 요청 ---------- */
 function ExchangeTab({ ctx }: { ctx: PCtx }) {
   const app = useApp()
+  const dialog = useDialog()
   const [filter, setFilter] = useState<'all' | 'requested' | 'approved' | 'done'>('all')
   const [reject, setReject] = useState<Exchange | null>(null)
   const [errors, setErrors] = useState<Record<string, boolean>>({})
@@ -169,9 +171,9 @@ function ExchangeTab({ ctx }: { ctx: PCtx }) {
                       variant="subtle"
                       className="mt-3 w-full"
                       onClick={async () => {
-                        const reason = window.prompt('승인을 취소하고 별을 돌려줄까요? 사유를 적어 주세요 (선택, 30자 이하)')
+                        const reason = await dialog.prompt({ title: '승인을 취소하고 별을 돌려줄까요?', placeholder: '사유 (선택)', max: 30, okLabel: '승인 취소' })
                         if (reason === null) return
-                        if (await app.cancelApprovedExchange(e.id, reason.trim().slice(0, 30) || undefined)) ctx.toast('취소했어요. 별을 돌려줬어요')
+                        if (await app.cancelApprovedExchange(e.id, reason || undefined)) ctx.toast('취소했어요. 별을 돌려줬어요')
                       }}
                     >
                       승인 취소 (별 돌려주기)
@@ -250,6 +252,7 @@ function StarCount({ n }: { n: number }) {
 /* ---------- SCR-008 상점 관리 ---------- */
 function ShopTab({ ctx }: { ctx: PCtx }) {
   const app = useApp()
+  const dialog = useDialog()
   const [editing, setEditing] = useState<Partial<Reward> | null>(null)
   const [menu, setMenu] = useState<Reward | null>(null)
 
@@ -299,8 +302,7 @@ function ShopTab({ ctx }: { ctx: PCtx }) {
                 {
                   label: menu.soldOut ? '판매 다시 시작' : '품절로 바꾸기',
                   onClick: async () => {
-                    await app.saveReward({ ...menu, soldOut: !menu.soldOut })
-                    ctx.toast(menu.soldOut ? '다시 판매해요' : '품절로 바꿨어요')
+                    if (await app.saveReward({ ...menu, soldOut: !menu.soldOut })) ctx.toast(menu.soldOut ? '다시 판매해요' : '품절로 바꿨어요')
                   },
                 },
                 {
@@ -315,8 +317,8 @@ function ShopTab({ ctx }: { ctx: PCtx }) {
                       ctx.toast('기다리는 신청이 있어요. 품절로 바꿔 주세요')
                       return
                     }
-                    await app.deleteReward(menu.id)
-                    ctx.toast('상품을 삭제했어요')
+                    if (!(await dialog.confirm({ title: `'${menu.name}' 상품을 삭제할까요?`, okLabel: '삭제', danger: true }))) return
+                    if (await app.deleteReward(menu.id)) ctx.toast('상품을 삭제했어요')
                   },
                 },
               ]
@@ -328,8 +330,8 @@ function ShopTab({ ctx }: { ctx: PCtx }) {
         value={editing}
         onClose={() => setEditing(null)}
         onSave={async (r) => {
+          if (!(await app.saveReward(r))) return
           setEditing(null)
-          await app.saveReward(r)
           ctx.toast(r.id ? '상품을 고쳤어요' : '상품을 추가했어요')
         }}
       />
@@ -359,7 +361,7 @@ function RewardSheet({ value, onClose, onSave }: { value: Partial<Reward> | null
       onClose={onClose}
       title={value?.id ? '상품 수정' : '상품 추가'}
       footer={
-        <Btn size="lg" className="w-full" disabled={!name.trim()} onClick={() => onSave({ id: value?.id, icon, name: name.trim(), stars, desc: desc.trim() || undefined, soldOut })}>
+        <Btn size="lg" className="w-full" disabled={!name.trim() || !!overText(name, 20) || !!overText(desc, 50)} onClick={() => onSave({ id: value?.id, icon, name: name.trim(), stars, desc: desc.trim() || undefined, soldOut })}>
           저장
         </Btn>
       }
@@ -383,7 +385,8 @@ function RewardSheet({ value, onClose, onSave }: { value: Partial<Reward> | null
         </div>
         <div>
           <Label required>이름</Label>
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} placeholder="예: 게임 30분" className={inputCls} />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 게임 30분" className={cx(inputCls, overText(name, 20) && inputErrCls)} />
+          <FieldError>{overText(name, 20)}</FieldError>
           {cashLike && (
             <p className="t-caption mt-2 flex items-start gap-1.5 rounded-[12px] bg-warn-bg px-3 py-2.5 text-warn-text">
               <AlertTriangle size={16} className="mt-0.5 shrink-0" /> 현금·용돈보다 함께하는 활동 보상을 추천해요
@@ -396,7 +399,8 @@ function RewardSheet({ value, onClose, onSave }: { value: Partial<Reward> | null
         </div>
         <div>
           <Label>설명</Label>
-          <input value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={40} placeholder="예: 숙제 다 한 뒤에!" className={inputCls} />
+          <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="예: 숙제 다 한 뒤에!" className={cx(inputCls, overText(desc, 50) && inputErrCls)} />
+          <FieldError>{overText(desc, 50)}</FieldError>
         </div>
         <div className="flex min-h-11 items-center justify-between">
           <span className="t-strong text-gray-800">품절</span>
@@ -410,6 +414,7 @@ function RewardSheet({ value, onClose, onSave }: { value: Partial<Reward> | null
 /* ---------- SCR-007 보너스 규칙 ---------- */
 function BonusTab({ ctx }: { ctx: PCtx }) {
   const app = useApp()
+  const dialog = useDialog()
   const [draft, setDraft] = useState<BonusRule>(app.bonus)
   const [periods, setPeriods] = useState<{ id: string; start: string; end: string; rate: number | null; result: string; paidPoints: number }[]>([])
   const loadPeriods = () =>
@@ -529,7 +534,7 @@ function BonusTab({ ctx }: { ctx: PCtx }) {
               <button
                 className="t-caption min-h-11 px-1 font-semibold text-gray-600"
                 onClick={async () => {
-                  if (!window.confirm('지금 숙제 기록으로 이 기간을 다시 판정할까요?')) return
+                  if (!(await dialog.confirm({ title: '지금 숙제 기록으로 이 기간을 다시 판정할까요?', okLabel: '재판정' }))) return
                   try {
                     const r = await http.post<{ changed: boolean }>(`/api/bonus/periods/${b.id}/rejudge`)
                     await loadPeriods()
@@ -547,10 +552,10 @@ function BonusTab({ ctx }: { ctx: PCtx }) {
                   className="t-caption min-h-11 px-1 font-semibold text-sky-700"
                   onClick={async () => {
                     const pay = b.result !== 'ACHIEVED'
-                    const reason = window.prompt(`${pay ? '보너스를 지급' : '보너스를 회수'}하는 사유를 적어 주세요 (30자 이하)`)
-                    if (!reason?.trim()) return
+                    const reason = await dialog.prompt({ title: `${pay ? '보너스를 지급' : '보너스를 회수'}하는 사유를 적어 주세요`, placeholder: '사유', max: 30, required: true, okLabel: pay ? '지급' : '회수' })
+                    if (!reason) return
                     try {
-                      await http.post(`/api/bonus/periods/${b.id}/override`, { action: pay ? 'PAY' : 'REVOKE', reason: reason.trim().slice(0, 30) })
+                      await http.post(`/api/bonus/periods/${b.id}/override`, { action: pay ? 'PAY' : 'REVOKE', reason })
                       await loadPeriods()
                       await app.reloadPoints()
                       app.say(pay ? '보너스를 지급했어요' : '보너스를 회수했어요')

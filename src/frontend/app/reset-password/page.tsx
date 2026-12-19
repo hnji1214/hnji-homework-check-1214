@@ -3,6 +3,7 @@ import { Suspense, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { http, errText } from '@/lib/client/api'
+import { PASSWORD_HINT, PASSWORD_MAX, PASSWORD_MIN } from '@/lib/shared/limits'
 
 // 비밀번호 재설정 메일 링크: /reset-password?token=...
 function ResetForm() {
@@ -10,13 +11,16 @@ function ResetForm() {
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
   const [err, setErr] = useState('')
+  const [touched, setTouched] = useState({ pw: false, pw2: false })
+  const pwErr = pw.length < PASSWORD_MIN ? `비밀번호는 ${PASSWORD_HINT}이에요` : pw.length > PASSWORD_MAX ? `${PASSWORD_MAX}자까지 쓸 수 있어요` : ''
+  const pw2Err = pw !== pw2 ? '비밀번호가 서로 달라요' : ''
   const [done, setDone] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const submit = async () => {
     setErr('')
-    if (pw.length < 8) return setErr('비밀번호는 8자 이상이에요.')
-    if (pw !== pw2) return setErr('비밀번호가 서로 달라요.')
+    setTouched({ pw: true, pw2: true })
+    if (pwErr || pw2Err) return
     setBusy(true)
     try {
       await http.post('/api/auth/password-reset/confirm', { token, newPassword: pw })
@@ -42,8 +46,14 @@ function ResetForm() {
         </>
       ) : (
         <>
-          <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="새 비밀번호 (8자 이상)" className={input} />
-          <input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder="새 비밀번호 확인" className={input} />
+          <div>
+            <input type="password" autoComplete="new-password" value={pw} onBlur={() => setTouched((t) => ({ ...t, pw: true }))} onChange={(e) => setPw(e.target.value)} placeholder={`새 비밀번호 (${PASSWORD_HINT})`} aria-label="새 비밀번호" className={input} />
+            {touched.pw && pwErr && <p role="alert" className="t-caption mt-1.5 text-danger-text">{pwErr}</p>}
+          </div>
+          <div>
+            <input type="password" autoComplete="new-password" value={pw2} onBlur={() => setTouched((t) => ({ ...t, pw2: true }))} onChange={(e) => setPw2(e.target.value)} placeholder="새 비밀번호 확인" aria-label="새 비밀번호 확인" className={input} />
+            {touched.pw2 && pw2Err && <p role="alert" className="t-caption mt-1.5 text-danger-text">{pw2Err}</p>}
+          </div>
           {err && <p className="t-caption text-danger-text">{err}</p>}
           <button disabled={busy} onClick={submit} className="h-12 rounded-[12px] bg-sky-700 font-semibold text-white disabled:opacity-50">
             비밀번호 바꾸기

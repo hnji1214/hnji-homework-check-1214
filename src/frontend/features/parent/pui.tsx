@@ -1,6 +1,6 @@
 "use client"
 import type { ReactNode, ButtonHTMLAttributes } from 'react'
-import { Bell, Check, ChevronLeft, Minus, Plus } from 'lucide-react'
+import { AlertCircle, Bell, Check, ChevronLeft, Minus, Plus } from 'lucide-react'
 import { useApp } from '../store'
 import { cx } from '../shared/ui'
 
@@ -158,6 +158,20 @@ export function Label({ children, required }: { children: ReactNode; required?: 
 
 export const inputCls =
   't-body h-12 w-full rounded-[12px] border border-gray-400 bg-white px-3.5 text-gray-800 placeholder:text-gray-500 outline-none focus:border-2 focus:border-sky-700 focus:px-[13px]'
+
+export const inputErrCls = 'border-2! border-danger-text! px-[13px]'
+
+/** 입력칸 바로 아래 오류 문구 (내용이 없으면 그리지 않는다) */
+export function FieldError({ children }: { children?: ReactNode }) {
+  if (!children) return null
+  return (
+    <p role="alert" className="t-caption mt-1.5 flex items-center gap-1 text-danger-text">
+      <AlertCircle size={15} className="shrink-0" /> {children}
+    </p>
+  )
+}
+/** 글자 수가 넘으면 안내 문구, 아니면 빈 문자열 */
+export const overText = (v: string, max: number) => (v.trim().length > max ? `${max}자까지 쓸 수 있어요 (지금 ${v.trim().length}자)` : '')
 
 export function SectionHead({ title, right }: { title: string; right?: ReactNode }) {
   return (

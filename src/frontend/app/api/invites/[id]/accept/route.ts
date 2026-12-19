@@ -10,6 +10,7 @@ import { assertNotLimited, hit } from '@/lib/server/rate-limit'
 import { issueParentSession } from '@/lib/server/session-issue'
 import { notifyGuardians } from '@/lib/server/notify'
 import { logChange } from '@/lib/server/audit'
+import { inviteInvalid } from '@/lib/server/invite'
 
 const schema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('SESSION') }),
@@ -23,7 +24,7 @@ export const POST = api<{ id: string }>('public', async (c) => {
   const q = db()
   const [inv] = await q`
     select id, family_id from invites where code = ${code} and used_at is null and revoked_at is null and expires_at > now()`
-  if (!inv) throw new AppError('INVITE_INVALID')
+  if (!inv) throw await inviteInvalid(code)
   const [fam] = await q`select name from families where id = ${inv.familyId}`
 
   // 합류할 보호자 확정
@@ -63,7 +64,7 @@ export const POST = api<{ id: string }>('public', async (c) => {
     joined = await transaction(async (tx) => {
       const [claimed] = await tx`
         update invites set used_at = now() where id = ${inv.id} and used_at is null and revoked_at is null and expires_at > now() returning id`
-      if (!claimed) throw new AppError('INVITE_INVALID') // 동시에 다른 사람이 수락
+      if (!claimed) throw new AppError('INVITE_INVALID', { data: { reason: 'USED' } }) // 동시에 다른 사람이 수락
       let g
       if (b.mode === 'SIGNUP') {
         ;[g] = await tx`

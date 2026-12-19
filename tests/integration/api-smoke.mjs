@@ -117,6 +117,19 @@ async function main() {
   r = await mom.post('/api/homeworks/copy-week', { sourceWeekStart: mondayOf(today), targetWeekStart: addDays(mondayOf(today), 14), dryRun: false, homeworkIds: [hw1] }); check('주 복사 실행', r.data?.createdCount === 1, r)
   r = await mom.post('/api/homeworks/copy-week', { sourceWeekStart: addDays(today, 1), targetWeekStart: today, dryRun: true }); check('월요일 아님 → 400', r.status === 400, r)
 
+  section('못 한 숙제 옮기기')
+  r = await mom.post('/api/homeworks', { subjectId: math.id, title: '옮길  숙제', amount: '3쪽', dueDate: addDays(today, -1), points: 4 }); const mv = r.data.homework
+  r = await mom.post(`/api/homeworks/${mv.id}/move`, { toDate: addDays(today, -1) }); check('지난 날짜로 옮기기 → 400', r.status === 400 && !!r.err?.fields?.toDate, r)
+  r = await mom.post(`/api/homeworks/${mv.id}/move`, { toDate: today }); check('어제 → 오늘, 1번', r.status === 200 && r.data.homework.dueDate === today && r.data.homework.moveCount === 1 && r.data.homework.movedFrom === addDays(today, -1), r)
+  r = await mom.post(`/api/homeworks/${mv.id}/move`, { toDate: addDays(today, 1) })
+  check('오늘 → 내일, 2번. 이름(띄어쓰기)·분량·과목·별 유지', r.data?.homework?.moveCount === 2 && ['title', 'amount', 'points'].every((k) => r.data.homework[k] === mv[k]) && r.data.homework.subject.id === math.id, r)
+  r = await mom.post(`/api/homeworks/${mv.id}/move`, { toDate: addDays(today, 2) }); check('아직 안 온 숙제 → 409', r.status === 409, r)
+  await mom.del(`/api/homeworks/${mv.id}`)
+  const rs = (await mom.post('/api/homework-series', { subjectId: math.id, title: '반복', weekdays: [1, 2, 3, 4, 5, 6, 7], startDate: today, endDate: today, points: 1 })).data.series.id
+  const rh = (await mom.get(`/api/homeworks?from=${today}&to=${today}`)).data.days[0].homeworks.find((h) => h.seriesId === rs)
+  r = await mom.post(`/api/homeworks/${rh.id}/move`, { toDate: addDays(today, 1) }); check('반복 숙제 옮기기 → 409', r.status === 409 && r.err?.code === 'INVALID_STATE', r)
+  await mom.del(`/api/homeworks/${rh.id}`)
+
   section('기기 연결·아이 로그인')
   r = await tablet.post('/api/auth/login', { email: EMAIL, password: PW }); check('태블릿에서 보호자 로그인', r.status === 200)
   r = await tablet.post('/api/devices', { label: '' }); check('기기 이름 검증', r.status === 400, r)
@@ -284,10 +297,10 @@ async function main() {
   r = await mom.post('/api/invites', { inviteeLabel: '할머니' }); check('초대 생성', r.status === 201 && r.data.invite.url.includes('/invite/'), r)
   const inviteUrl = r.data.invite.url, code = inviteUrl.split('/invite/')[1], inviteId = r.data.invite.id
   r = await anon.get(`/api/invites/${code}`); check('초대 확인(공개)', r.status === 200 && r.data.familyName === '테스트가족' && r.data.inviteeLabel === '할머니', r)
-  r = await anon.get('/api/invites/not-a-real-code'); check('없는 코드도 410', r.status === 410 && r.err?.code === 'INVITE_INVALID', r)
+  r = await anon.get('/api/invites/not-a-real-code'); check('형식이 다른 코드 → 410 MALFORMED', r.status === 410 && r.err?.code === 'INVITE_INVALID' && r.data?.reason === 'MALFORMED', r)
   const gran = new Client(); const granEmail = `gran.${stamp}@example.com`; createdEmails.push(granEmail)
   r = await gran.post(`/api/invites/${code}/accept`, { mode: 'SIGNUP', email: granEmail, password: PW, displayName: '할머니' }); check('초대 수락(가입)', r.status === 200 && r.data.guardian.isOwner === false && r.data.next === '/parent', r)
-  r = await anon.get(`/api/invites/${code}`); check('사용한 초대 → 410', r.status === 410, r)
+  r = await anon.get(`/api/invites/${code}`); check('사용한 초대 → 410 USED', r.status === 410 && r.data?.reason === 'USED', r)
   r = await mom.get('/api/notifications'); check('합류 알림', r.data?.items?.some((n) => n.type === 'GUARDIAN_JOINED'), r.data?.items?.map((n) => n.type))
   r = await gran.get('/api/invites'); check('비소유자 초대 목록 → 403 OWNER_ONLY', r.status === 403 && r.err?.code === 'OWNER_ONLY', r)
   r = await gran.del(`/api/cheers/${cheerId}`); check('작성자 아닌 칭찬 삭제 → 403', r.status === 403, r)

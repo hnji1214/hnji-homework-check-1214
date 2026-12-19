@@ -206,6 +206,7 @@
 | API-071 | DELETE | /api/cheers/{id} | 칭찬 삭제 (작성자) | 보호자 | F-040 |
 | API-072 | GET | /api/notifications | 알림 목록 (세션 역할에 맞게) | 보호자·아이 | F-041 |
 | API-073 | POST | /api/notifications/read | 읽음 처리 | 보호자·아이 | F-041 |
+| API-074 | POST | /api/homeworks/{id}/move | 못 한 숙제 다른 날로 옮기기 | 보호자 | F-018 |
 
 > 합계 73개. P1 전용 API: API-005, 006, 042, 043, 060. P2 기능(F-044~048)의 API는 착수 시 추가한다.
 
@@ -587,7 +588,7 @@
 | Method / URL | GET `/api/invites/{code}` |
 | 권한 | 공개 |
 | Response | `200 { "data": { "familyName": "우리집", "inviterName": "엄마", "inviteeLabel": "할머니", "expiresAt": "...", "isLoggedIn": false } }` |
-| 에러 | 410 INVITE_INVALID (만료·폐기·사용됨, 존재하지 않는 코드도 동일), 429 RATE_LIMITED (같은 IP 10분 30회) |
+| 에러 | 410 INVITE_INVALID. `data.reason`으로 이유 구분: `MALFORMED`(형식 오류), `NOT_FOUND`, `USED`, `EXPIRED`, `REVOKED`, 429 RATE_LIMITED (같은 IP 10분 30회) |
 
 #### API-023. 초대 수락
 
@@ -756,6 +757,16 @@
 | 400 | VALIDATION_ERROR | 범위 밖 |
 | 404 | NOT_FOUND | |
 | 409 | INVALID_STATE | 완료·제외 숙제의 마감일 변경 |
+
+#### API-074. 못 한 숙제 다른 날로 옮기기
+
+| 항목 | 내용 |
+|------|------|
+| Method / URL | POST `/api/homeworks/{id}/move` |
+| Request | `{ "toDate": "2027-01-12" }` |
+| 처리 | 날짜만 바꾸고 이름·과목·분량·포인트는 유지. 오늘이나 지난 날짜의 미완료(TODO) 숙제만 가능. 반복 숙제는 다음 반복분과 겹치므로 제외. 변경 이력에 `action: MOVE, fromDate, toDate`를 남기고 미룬 횟수는 이 이력에서 센다 |
+| Response | `200 { "data": { "homework": Homework } }`. 보호자용 Homework에 `moveCount`(미룬 횟수), `movedFrom`(직전 날짜) 포함. 아이용 API-040 `today[]`에는 횟수 없이 `fromYesterday`만 포함 |
+| 에러 | 400 VALIDATION_ERROR (`toDate`가 원래 날짜 이전·과거·1년 초과), 404 NOT_FOUND, 409 INVALID_STATE (반복·완료·제외·아직 오지 않은 숙제) |
 
 #### API-031. 숙제 삭제
 
@@ -1426,7 +1437,7 @@
 | F-015 | API-028 |
 | F-016 | API-035 |
 | F-017 | API-036, 037 |
-| F-018 (P1) | API-030 (dueDate) |
+| F-018 (P1) | API-030 (dueDate), API-074 |
 | F-019 | API-040 |
 | F-020 | API-041 |
 | F-021 | API-041 응답(praise, milestone) + 프론트엔드 |

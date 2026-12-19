@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronUp, Heart, PencilLine } from 'lucide-react'
 import { SUBJECTS, wd, type Homework } from '../data'
-import { StarShape, SubjectIcon, cx } from '../shared/ui'
+import { Raw, StarShape, SubjectIcon, cx } from '../shared/ui'
 
 export function StarPill({ n, size = 'md' }: { n: number; size?: 'md' | 'lg' }) {
   return (
@@ -100,8 +100,9 @@ export function HomeworkCard({
         </button>
         <SubjectIcon subject={h.subject} size={48} />
         <div className="min-w-0 flex-1">
-          <div className={cx('kid-card truncate transition-colors duration-300', h.done ? 'text-gray-500 line-through decoration-done-fill decoration-[3px]' : 'text-gray-800')}>{h.title}</div>
+          <div className={cx('kid-card truncate transition-colors duration-300', h.done ? 'text-gray-500 line-through decoration-done-fill decoration-[3px]' : 'text-gray-800')}><Raw>{h.title}</Raw></div>
           <div className="kid-body text-gray-600">
+            {h.fromYesterday && !h.done && <span className="mr-2 inline-block rounded-full bg-kp-100 px-3 font-bold text-kp-700">어제 못 한 거</span>}
             {showDate && <span className="font-bold text-kp-600">{wd(h.date)}요일 · </span>}
             {[s.name, h.amount].filter(Boolean).join(' · ')}
           </div>

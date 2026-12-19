@@ -10,7 +10,7 @@ import {
   TODAY,
   WEEK,
   isoDate,
-  isoHm,
+  checkedLabel,
   mdHm,
   SUBJECT_ORDER,
   mdShort,
@@ -49,6 +49,7 @@ type ApiHw = {
   excludeReason: string | null
   checkedBy: { type: string; name: string } | null
   checkedAt: string | null
+  moveCount?: number
 }
 type ApiPoints = { balance: number; reserved: number; available: number; debt?: number }
 type ApiBonus = {
@@ -88,10 +89,11 @@ const toHw = (h: ApiHw): Homework => ({
   date: h.dueDate,
   done: h.status === 'DONE',
   doneBy: h.status === 'DONE' ? (h.checkedBy?.name ?? undefined) : undefined,
-  doneAt: h.status === 'DONE' && h.checkedAt ? isoHm(h.checkedAt) : undefined,
+  doneAt: h.status === 'DONE' && h.checkedAt ? checkedLabel(h.checkedAt, h.dueDate) : undefined,
   excluded: h.status === 'EXCLUDED' ? h.excludeReason || '제외' : undefined,
   repeat: !!h.seriesId,
   seriesId: h.seriesId ?? undefined,
+  moved: h.moveCount || undefined,
 })
 
 const iconOf = (emoji: string): RewardIconKey => (emoji in REWARD_ICONS ? (emoji as RewardIconKey) : 'game')
@@ -415,21 +417,25 @@ function useAppState() {
   }
 
   /* ===== 보호자: 숙제 ===== */
-  async function parentSetCheck(id: string, done: boolean, noteText: string) {
+  async function parentSetCheck(id: string, done: boolean, noteText: string): Promise<boolean> {
     try {
       await http.put(`/api/homeworks/${id}/check`, { done, ...(noteText ? { messageToChild: noteText.slice(0, 50) } : {}) })
       await Promise.all([refreshHomework(), loadHome(), loadLedger()])
+      return true
     } catch (e) {
       fail(e)
+      return false
     }
   }
-  async function excludeHomework(id: string, reason: string | undefined) {
+  async function excludeHomework(id: string, reason: string | undefined): Promise<boolean> {
     try {
       if (reason === undefined) await http.del(`/api/homeworks/${id}/exclude`)
-      else await http.post(`/api/homeworks/${id}/exclude`, { reason: reason.slice(0, 20) })
+      else await http.post(`/api/homeworks/${id}/exclude`, { reason })
       await Promise.all([refreshHomework(), loadHome(), loadLedger()])
+      return true
     } catch (e) {
       fail(e)
+      return false
     }
   }
   /** 숙제 한 건 등록 */
@@ -463,12 +469,25 @@ function useAppState() {
   async function deleteHomework(id: string): Promise<boolean> {
     try {
       await http.del(`/api/homeworks/${id}`)
-      await Promise.all([refreshHomework(), loadHome(), loadLedger()])
-      return true
     } catch (e) {
       fail(e)
       return false
     }
+    setHomework((l) => l.filter((h) => h.id !== id))
+    await Promise.all([refreshHomework(), loadHome(), loadLedger()]).catch(() => {}) // 삭제는 끝났다. 화면 갱신 실패는 다음 동기화가 맞춘다
+    return true
+  }
+  /** 못 한 숙제를 다른 날로 옮기기. 이름·과목·별은 서버에 있는 그대로 유지된다 */
+  async function moveHomework(id: string, toDate: string): Promise<boolean> {
+    try {
+      const r = await http.post<{ homework: ApiHw }>(`/api/homeworks/${id}/move`, { toDate })
+      setHomework((l) => l.map((h) => (h.id === id ? { ...toHw(r.homework), cheer: h.cheer } : h)))
+    } catch (e) {
+      fail(e)
+      return false
+    }
+    await Promise.all([refreshHomework(), loadHome()]).catch(() => {})
+    return true
   }
   /** 과목 목록(숨김 포함) 조회 / 숨김 전환 */
   async function loadSubjects() {
@@ -614,22 +633,26 @@ function useAppState() {
       return false
     }
   }
-  async function saveReward(r: Omit<Reward, 'id'> & { id?: string }) {
+  async function saveReward(r: Omit<Reward, 'id'> & { id?: string }): Promise<boolean> {
     try {
       const body = { name: r.name, cost: r.stars, emoji: r.icon, description: r.desc ?? '', ...(r.id ? { soldOut: !!r.soldOut } : {}) }
       if (r.id) await http.patch(`/api/rewards/${r.id}`, body)
       else await http.post('/api/rewards', body)
       await loadRewards()
+      return true
     } catch (e) {
       fail(e)
+      return false
     }
   }
-  async function deleteReward(id: string) {
+  async function deleteReward(id: string): Promise<boolean> {
     try {
       await http.del(`/api/rewards/${id}`)
       await Promise.all([loadRewards(), loadExchanges()])
+      return true
     } catch (e) {
       fail(e)
+      return false
     }
   }
 
@@ -674,7 +697,7 @@ function useAppState() {
       http.get<{
         child: { id: string; name: string; avatar: AvatarKey }
         date: string
-        today: { id: string; subject: ApiSubject; title: string; amount: string | null; points: number; done: boolean; messageFromGuardian: string | null }[]
+        today: { id: string; subject: ApiSubject; title: string; amount: string | null; points: number; done: boolean; fromYesterday?: boolean; messageFromGuardian: string | null }[]
         upcoming: { id: string; subject: ApiSubject; title: string; amount: string | null; points: number; dueDate: string; done: boolean }[]
         stars: ApiPoints
         bonus: ApiBonus
@@ -697,6 +720,7 @@ function useAppState() {
         stars: h.points,
         date: t.date,
         done: h.done,
+        fromYesterday: h.fromYesterday,
         note: h.messageFromGuardian ? { from: '엄마 아빠', text: h.messageFromGuardian, kind: h.done ? 'done' : 'redo' } : undefined,
       })),
       ...t.upcoming.map<Homework>((h) => ({
@@ -905,7 +929,7 @@ function useAppState() {
     exchanges, balance, reserved, available, debt, ledger, notis, news, bonus, bonusProg, week, streak, recentBonus, kidWeek, kidHistory,
     // 동작
     notice, clearNotice, say, ensureRange,
-    todayMood, setMood, moodOpen, setMoodOpen, kidToggle, parentSetCheck, excludeHomework, addHomework, editHomework, deleteHomework, loadSubjects, setSubjectHidden, activeSubjects, addSeries, copyWeek, addCheer,
+    todayMood, setMood, moodOpen, setMoodOpen, kidToggle, parentSetCheck, excludeHomework, addHomework, editHomework, deleteHomework, moveHomework, loadSubjects, setSubjectHidden, activeSubjects, addSeries, copyWeek, addCheer,
     requestExchange, cancelExchange, moveToday, approveExchange, rejectExchange, deliverExchange, saveReward, deleteReward,
     adjustPoints, setBonus, markNotisRead, markNewsRead,
   }

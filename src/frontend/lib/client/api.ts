@@ -90,7 +90,8 @@ export const http = {
 
 /** 화면에 보여 줄 오류 문구 (아이 화면이면 kidMessage 우선) */
 export function errText(e: unknown, kid = false): string {
-  if (e instanceof ApiError) return (kid && e.kidMessage) || e.message
+  // 입력값 오류는 '입력값을 확인해 주세요' 대신 어느 칸이 왜 틀렸는지 보여 준다
+  if (e instanceof ApiError) return (kid && e.kidMessage) || (e.fields && Object.values(e.fields)[0]) || e.message
   return kid ? '앗, 잠깐 문제가 생겼어. 다시 해 볼까?' : '잠깐 문제가 생겼어요. 다시 시도해 주세요.'
 }
 

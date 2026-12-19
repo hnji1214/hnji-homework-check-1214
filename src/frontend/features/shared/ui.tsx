@@ -7,6 +7,11 @@ export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ')
 }
 
+/** 사용자가 입력한 글을 띄어쓰기 그대로 보여 준다 (HTML 은 이어진 공백을 하나로 합친다) */
+export function Raw({ children }: { children: ReactNode }) {
+  return <span className="whitespace-pre">{children}</span>
+}
+
 /* ---------- 별 모양 (채움 / 반 / 빈) ---------- */
 const STAR_D =
   'M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z'
@@ -303,7 +308,7 @@ export function Toast({ text, onDone, kid, bottom }: { text: string | null; onDo
     <div
       role="status"
       className={cx(
-        'anim-toast absolute left-1/2 z-50 max-w-[90%] rounded-[12px] bg-gray-800 text-center text-white shadow-pop',
+        'anim-toast absolute left-1/2 z-50 w-max max-w-[90%] rounded-[12px] bg-gray-800 text-center text-white shadow-pop',
         kid ? 'kid-body px-6 py-4' : 't-body px-4 py-3',
       )}
       style={{ bottom }}

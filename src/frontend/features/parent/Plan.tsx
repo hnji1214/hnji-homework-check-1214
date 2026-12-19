@@ -1,6 +1,6 @@
 "use client"
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, Copy, Heart, MoreHorizontal, Plus, Repeat2, X } from 'lucide-react'
+import { AlertTriangle, CalendarArrowDown, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, Copy, Heart, MoreHorizontal, Plus, Repeat2, X } from 'lucide-react'
 import { useApp } from '../store'
 import { errText, http } from '@/lib/client/api'
 import {
@@ -18,20 +18,22 @@ import {
   type Homework,
   type SubjectKey,
 } from '../data'
-import { Sheet, StarShape, SubjectIcon, Switch, cx } from '../shared/ui'
-import { Btn, Card, Chip, Label, PHeader, Segmented, Stepper, inputCls, type PCtx } from './pui'
+import { Raw, Sheet, StarShape, SubjectIcon, Switch, cx } from '../shared/ui'
+import { Btn, Card, Chip, Label, PHeader, Segmented, Stepper, FieldError, inputCls, inputErrCls, overText, type PCtx } from './pui'
+import { useDialog } from './Dialog'
 import { ActionSheet, CheckEditSheet } from './sheets'
 
 /* ---------- 칭찬 수정 / 삭제 (작성자만) ---------- */
 function CheerActions({ id, text }: { id: string; text: string }) {
   const app = useApp()
+  const dialog = useDialog()
   return (
     <span className="ml-auto flex shrink-0 gap-2">
       <button
         className="t-caption min-h-8 font-semibold text-sky-700"
         onClick={async () => {
-          const m = window.prompt('칭찬을 고쳐 주세요 (100자 이하)', text)
-          if (m?.trim() && m.trim() !== text) await app.editCheer(id, m.trim())
+          const m = await dialog.prompt({ title: '칭찬을 고쳐 주세요', initial: text, max: 100, required: true, okLabel: '저장' })
+          if (m && m !== text && (await app.editCheer(id, m))) app.say('칭찬을 고쳤어요')
         }}
       >
         수정
@@ -39,7 +41,7 @@ function CheerActions({ id, text }: { id: string; text: string }) {
       <button
         className="t-caption min-h-8 font-semibold text-gray-600"
         onClick={async () => {
-          if (window.confirm('칭찬을 지울까요? 아이 화면에서도 사라져요.')) await app.deleteCheer(id)
+          if ((await dialog.confirm({ title: '칭찬을 지울까요?', body: '아이 화면에서도 사라져요.', okLabel: '삭제', danger: true })) && (await app.deleteCheer(id))) app.say('칭찬을 지웠어요')
         }}
       >
         삭제
@@ -51,6 +53,7 @@ function CheerActions({ id, text }: { id: string; text: string }) {
 /* ---------- 숙제 수정 / 이력 ---------- */
 function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose: () => void; onDone: (msg: string) => void }) {
   const app = useApp()
+  const dialog = useDialog()
   const [subject, setSubject] = useState<SubjectKey>('etc')
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState('')
@@ -68,6 +71,8 @@ function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose
     setStars(h.stars)
   }, [h])
   const locked = !!h && (h.done || !!h.excluded)
+  const titleErr = title.trim() ? overText(title, 30) : '숙제 이름을 적어 주세요'
+  const amountErr = overText(amount, 30)
   return (
     <Sheet
       open={!!h}
@@ -81,9 +86,17 @@ function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose
             className="flex-1 text-danger-text"
             disabled={busy}
             onClick={async () => {
-              if (!h || !window.confirm('이 숙제를 삭제할까요?')) return
+              if (!h) return
+              const following = !!h.seriesId && scope === 'FOLLOWING'
+              const sure = await dialog.confirm({
+                title: following ? `'${h.title}' 숙제를 이 날부터 모두 삭제할까요?` : `'${h.title}' 숙제를 삭제할까요?`,
+                body: following ? '완료한 숙제는 남아요. 되돌릴 수 없어요.' : h.done ? '받은 별도 함께 회수돼요. 되돌릴 수 없어요.' : '아이 화면에서도 사라지고 되돌릴 수 없어요.',
+                okLabel: '삭제',
+                danger: true,
+              })
+              if (!sure) return
               setBusy(true)
-              const ok = h.seriesId && scope === 'FOLLOWING' ? await app.deleteSeriesFollowing(h.seriesId, h.date) : await app.deleteHomework(h.id)
+              const ok = h.seriesId && following ? await app.deleteSeriesFollowing(h.seriesId, h.date) : await app.deleteHomework(h.id)
               setBusy(false)
               if (ok) onDone('숙제를 삭제했어요')
             }}
@@ -93,7 +106,7 @@ function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose
           <Btn
             size="lg"
             className="flex-[2]"
-            disabled={!title.trim() || busy}
+            disabled={!!titleErr || !!amountErr || busy}
             onClick={async () => {
               if (!h) return
               setBusy(true)
@@ -135,11 +148,13 @@ function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose
         </div>
         <div>
           <Label>숙제 이름</Label>
-          <input value={title} maxLength={30} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
+          <input value={title} aria-label="숙제 이름" aria-invalid={!!titleErr} onChange={(e) => setTitle(e.target.value)} className={cx(inputCls, titleErr && inputErrCls)} />
+          <FieldError>{titleErr}</FieldError>
         </div>
         <div>
           <Label>분량</Label>
-          <input value={amount} maxLength={30} onChange={(e) => setAmount(e.target.value)} className={inputCls} />
+          <input value={amount} aria-label="분량" onChange={(e) => setAmount(e.target.value)} className={cx(inputCls, amountErr && inputErrCls)} />
+          <FieldError>{amountErr}</FieldError>
         </div>
         <div>
           <Label>마감일</Label>
@@ -205,13 +220,81 @@ function StatusMark({ h }: { h: Homework }) {
   )
 }
 
+/** 몇 번 미뤄졌는지 (보호자 화면에만) */
+function MovedBadge({ n }: { n: number }) {
+  return <span className="t-badge shrink-0 rounded-full bg-warn-bg px-2 py-0.5 text-warn-text">{n}번 미뤄짐</span>
+}
+
+/** 옮길 수 있는 '못 한 숙제'인지: 오늘이나 지난 날짜의 미완료 숙제. 반복 숙제는 다음 반복분과 겹쳐서 뺀다 */
+const canMove = (h: Homework) => !h.done && !h.excluded && !h.repeat && h.date <= TODAY
+
+/* ---------- 못 한 숙제 다른 날로 옮기기 ---------- */
+function MoveSheet({ h, onClose, onMoved }: { h: Homework | null; onClose: () => void; onMoved: (toDate: string) => void }) {
+  const app = useApp()
+  const [pick, setPick] = useState(false)
+  const [date, setDate] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    setPick(false)
+    setDate('')
+  }, [h])
+  const tomorrow = addDays(TODAY, 1)
+  // 평일이면 이번 토요일, 토요일이면 내일(일요일). 일요일은 남은 주말이 없다
+  const dow = parse(TODAY).getDay()
+  const weekend = dow === 0 ? null : dow === 6 ? tomorrow : addDays(TODAY, 6 - dow)
+  const min = h && h.date < TODAY ? TODAY : tomorrow
+  const max = addDays(TODAY, 365)
+  const dateErr = !date ? '' : date < min ? `${md(min)}부터 고를 수 있어요` : date > max ? '1년 안의 날짜를 골라 주세요' : ''
+  const move = async (to: string) => {
+    if (!h || busy) return
+    setBusy(true)
+    const ok = await app.moveHomework(h.id, to)
+    setBusy(false)
+    if (ok) onMoved(to)
+  }
+  const option = 'flex min-h-14 w-full items-center justify-between rounded-[12px] border border-gray-200 px-4 text-left hover:bg-gray-50 disabled:opacity-40'
+  return (
+    <Sheet open={!!h} onClose={onClose} title="다른 날로 옮기기">
+      <p className="t-body mb-4 text-gray-600">
+        <b className="font-semibold text-gray-800"><Raw>{h?.title}</Raw></b> · 과목과 별은 그대로 옮겨져요.
+      </p>
+      <div className="space-y-2">
+        <button type="button" className={option} disabled={busy} onClick={() => void move(tomorrow)}>
+          <span className="t-strong text-gray-800">내일</span>
+          <span className="t-caption text-gray-600">{longDate(tomorrow)}</span>
+        </button>
+        <button type="button" className={option} disabled={busy || !weekend} onClick={() => weekend && void move(weekend)}>
+          <span className="t-strong text-gray-800">이번 주말</span>
+          <span className="t-caption text-gray-600">{weekend ? longDate(weekend) : '오늘이 주말 마지막 날이에요'}</span>
+        </button>
+        <button type="button" className={option} disabled={busy} aria-expanded={pick} onClick={() => setPick(true)}>
+          <span className="t-strong text-gray-800">날짜 선택</span>
+          <CalendarDays size={20} className="text-gray-500" />
+        </button>
+        {pick && (
+          <div className="anim-fade pt-1">
+            <div className="flex gap-2">
+              <input type="date" aria-label="옮길 날짜" value={date} min={min} max={max} onChange={(e) => setDate(e.target.value)} className={cx(inputCls, 'flex-1', dateErr && inputErrCls)} />
+              <Btn className="h-12" disabled={busy || !date || !!dateErr} onClick={() => void move(date)}>
+                옮기기
+              </Btn>
+            </div>
+            <FieldError>{dateErr}</FieldError>
+          </div>
+        )}
+      </div>
+    </Sheet>
+  )
+}
+
 function PlanRow({ h, onClick }: { h: Homework; onClick: () => void }) {
   return (
     <button onClick={onClick} className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-gray-50">
       <SubjectIcon subject={h.subject} size={32} />
       <span className={cx('t-body min-w-0 flex-1 truncate', h.excluded ? 'text-gray-500 line-through decoration-gray-300' : 'text-gray-800')}>
-        {h.title} {h.amount && <span className="text-gray-600">{h.amount}</span>}
+        <Raw>{h.title}</Raw> {h.amount && <span className="text-gray-600">{h.amount}</span>}
       </span>
+      {h.moved && !h.done && <MovedBadge n={h.moved} />}
       {h.repeat && <Repeat2 size={16} className="shrink-0 text-gray-500" aria-label="반복" />}
       <StatusMark h={h} />
     </button>
@@ -531,7 +614,7 @@ function CopySheet({ open, onClose, targetDays, ctx }: { open: boolean; onClose:
               />
               <span className="t-caption w-6 font-semibold text-gray-600">{wd(targetDays[s.idx])}</span>
               <SubjectIcon subject={s.subject} size={28} />
-              <span className="t-body flex-1 text-gray-800">{s.title}</span>
+              <span className="t-body min-w-0 flex-1 truncate text-gray-800"><Raw>{s.title}</Raw></span>
               {s.excluded && <span className="t-caption text-gray-500">지난주 제외</span>}
             </label>
           </li>
@@ -571,9 +654,22 @@ export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: stri
     }
     return out
   }, [repeat, date, end, wds, maxEnd])
-  const valid = !!subject && title.trim().length > 0 && (!repeat || repeatDates.length > 0)
+  // 글자 수·날짜 오류는 바로, 빈칸은 한 번 건드렸거나 저장을 누른 뒤에 알려 준다
+  const [tried, setTried] = useState(false)
+  const [titleTouched, setTitleTouched] = useState(false)
+  const errs = {
+    subject: subject ? '' : '과목을 골라 주세요',
+    title: title.trim() ? overText(title, 30) : '숙제 이름을 적어 주세요',
+    amount: overText(amount, 30),
+    date: date > addDays(TODAY, 366) || date < addDays(TODAY, -366) ? '오늘부터 1년 안의 날짜를 골라 주세요' : '',
+    weekdays: repeat && wds.length === 0 ? '요일을 하나 이상 골라 주세요' : '',
+    end: !repeat ? '' : end < date ? '끝나는 날은 시작일과 같거나 뒤여야 해요' : end > maxEnd ? `최대 3개월이에요. ${md(maxEnd)}까지 고를 수 있어요` : wds.length > 0 && repeatDates.length === 0 ? '이 기간에는 고른 요일이 없어요' : '',
+  }
+  const valid = !Object.values(errs).some(Boolean)
+  const titleErr = title.trim() || tried || titleTouched ? errs.title : ''
 
   async function save() {
+    setTried(true)
     if (!valid || !subject || saving) return
     setSaving(true)
     const base = { subject, title: title.trim(), amount: amount.trim() || undefined, stars }
@@ -598,7 +694,7 @@ export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: stri
           <X size={20} /> 취소
         </Btn>
         <h1 className="t-h2 flex-1 text-center font-bold text-gray-800">숙제 등록</h1>
-        <Btn variant={valid ? 'primary' : 'subtle'} size="sm" disabled={!valid || saving} onClick={save} className="mr-1 disabled:text-gray-500">
+        <Btn variant={valid ? 'primary' : 'subtle'} size="sm" disabled={saving} onClick={save} className="mr-1 disabled:text-gray-500">
           저장
         </Btn>
       </header>
@@ -644,20 +740,24 @@ export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: stri
               )
             })}
           </div>
+          <FieldError>{tried && errs.subject}</FieldError>
         </div>
 
         <div>
           <Label required>숙제 이름</Label>
-          <input value={title} maxLength={30} onChange={(e) => setTitle(e.target.value)} placeholder="예: 수학 익힘" className={inputCls} />
+          <input value={title} aria-label="숙제 이름" aria-invalid={!!titleErr} onBlur={() => setTitleTouched(true)} onChange={(e) => setTitle(e.target.value)} placeholder="예: 수학 익힘" className={cx(inputCls, titleErr && inputErrCls)} />
+          <FieldError>{titleErr}</FieldError>
         </div>
         <div>
           <Label>분량</Label>
-          <input value={amount} maxLength={30} onChange={(e) => setAmount(e.target.value)} placeholder="예: 1~10번" className={inputCls} />
+          <input value={amount} aria-label="분량" onChange={(e) => setAmount(e.target.value)} placeholder="예: 1~10번" className={cx(inputCls, errs.amount && inputErrCls)} />
+          <FieldError>{errs.amount}</FieldError>
         </div>
         <div>
           <Label required>{repeat ? '시작일' : '마감일'}</Label>
-          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={inputCls} />
-          {date < TODAY && (
+          <input type="date" aria-label={repeat ? '시작일' : '마감일'} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={cx(inputCls, errs.date && inputErrCls)} />
+          <FieldError>{errs.date}</FieldError>
+          {date < TODAY && !errs.date && (
             <p className="t-caption mt-2 flex items-center gap-1.5 text-warn-text">
               <AlertTriangle size={15} /> 지난 날짜예요. 기록을 고치는 용도로만 쓰세요
             </p>
@@ -705,9 +805,10 @@ export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: stri
               </div>
               <div>
                 <Label>끝나는 날</Label>
-                <input type="date" value={end} min={date} max={maxEnd} onChange={(e) => e.target.value && setEnd(e.target.value)} className={inputCls} />
-                <p className="t-caption mt-1.5 text-gray-600">최대 3개월까지 만들 수 있어요.</p>
+                <input type="date" aria-label="끝나는 날" value={end} min={date} max={maxEnd} onChange={(e) => e.target.value && setEnd(e.target.value)} className={cx(inputCls, errs.end && inputErrCls)} />
+                {errs.end ? <FieldError>{errs.end}</FieldError> : <p className="t-caption mt-1.5 text-gray-600">최대 3개월까지 만들 수 있어요.</p>}
               </div>
+              {tried && <FieldError>{errs.weekdays}</FieldError>}
               <p className={cx('t-strong rounded-[12px] px-3 py-2.5', repeatDates.length ? 'bg-sky-50 text-sky-700' : 'bg-gray-100 text-gray-600')}>
                 {wds.length === 0 ? '요일을 하나 이상 골라 주세요' : `${repeatDates.length}개의 숙제를 만들어요`}
               </p>
@@ -728,6 +829,7 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
   const [editHw, setEditHw] = useState<Homework | null>(null)
   const [hist, setHist] = useState<Homework | null>(null)
   const [exclude, setExclude] = useState<Homework | null>(null)
+  const [move, setMove] = useState<Homework | null>(null)
   const items = app.homework.filter((h) => h.date === date)
   const counted = items.filter((h) => !h.excluded)
   const done = counted.filter((h) => h.done).length
@@ -782,7 +884,7 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
                 <div className="flex items-center gap-2">
                   <SubjectIcon subject={h.subject} size={28} />
                   <p className="t-strong min-w-0 flex-1 truncate text-gray-800">
-                    {h.title} {h.amount && <span className="font-normal text-gray-600">{h.amount}</span>}
+                    <Raw>{h.title}</Raw> {h.amount && <span className="font-normal text-gray-600">{h.amount}</span>}
                   </p>
                   <button onClick={() => setMenu(h)} className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100" aria-label="더보기">
                     <MoreHorizontal size={20} />
@@ -793,7 +895,14 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
                     ? `제외 · ${h.excluded}`
                     : h.done
                       ? `${h.doneBy} ${h.doneAt} ${h.doneBy === app.child.name ? '체크' : '완료로 바꿈'}`
-                      : '아직'}
+                      : h.repeat
+                        ? '아직 · 반복 숙제'
+                        : '아직'}
+                  {h.moved && (
+                    <span className="ml-1.5">
+                      <MovedBadge n={h.moved} />
+                    </span>
+                  )}
                 </p>
                 {h.note && <p className="t-caption mt-1.5 rounded-[8px] bg-sky-50 px-2.5 py-1.5 text-gray-800">{h.note.from}: "{h.note.text}"</p>}
                 {h.cheer && (
@@ -801,6 +910,11 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
                     <Heart size={13} className="text-[#B5316F]" fill="#B5316F" /> {h.cheer.from}: {h.cheer.text}
                     {h.cheer.id && h.cheer.authorId === app.guardian?.id && <CheerActions id={h.cheer.id} text={h.cheer.text} />}
                   </p>
+                )}
+                {canMove(h) && (
+                  <Btn variant="secondary" size="sm" className="mt-2.5" onClick={() => setMove(h)}>
+                    <CalendarArrowDown size={15} /> 다른 날로 옮기기
+                  </Btn>
                 )}
                 {h.done && !h.cheer && (
                   <Btn variant="secondary" size="sm" className="mt-2.5" onClick={() => ctx.openCheer({ homeworkId: h.id, date, label: h.title })}>
@@ -849,6 +963,7 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
       />
 
       <EditHomeworkSheet h={editHw} onClose={() => setEditHw(null)} onDone={(m) => { setEditHw(null); ctx.toast(m) }} />
+      <MoveSheet h={move} onClose={() => setMove(null)} onMoved={(to) => { setMove(null); ctx.toast(`${longDate(to)}로 옮겼어요`) }} />
       <HistorySheet h={hist} onClose={() => setHist(null)} />
 
       <CheckEditSheet
@@ -860,8 +975,7 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
           if (!edit) return
           const cur = edit
           setEdit(null)
-          await app.parentSetCheck(cur.h.id, cur.toDone, note)
-          ctx.toast(cur.toDone ? '완료로 바꿨어요' : '아직으로 바꿨어요. 받은 포인트는 회수돼요')
+          if (await app.parentSetCheck(cur.h.id, cur.toDone, note)) ctx.toast(cur.toDone ? '완료로 바꿨어요' : '아직으로 바꿨어요. 받은 포인트는 회수돼요')
         }}
       />
 
@@ -872,8 +986,7 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
           const cur = exclude
           setExclude(null)
           if (!cur) return
-          await app.excludeHomework(cur.id, reason || '제외')
-          ctx.toast('제외했어요. 완수율 계산에서 빠져요')
+          if (await app.excludeHomework(cur.id, reason || '제외')) ctx.toast('제외했어요. 완수율 계산에서 빠져요')
         }}
       />
     </>
@@ -893,7 +1006,7 @@ function ExcludeSheet({ h, onClose, onSave }: { h: Homework | null; onClose: () 
           <Btn variant="subtle" size="lg" className="flex-1" onClick={onClose}>
             취소
           </Btn>
-          <Btn size="lg" className="flex-1" disabled={!reason.trim()} onClick={() => onSave(reason.trim())}>
+          <Btn size="lg" className="flex-1" disabled={!reason.trim() || !!overText(reason, 20)} onClick={() => onSave(reason.trim())}>
             제외하기
           </Btn>
         </div>
@@ -909,7 +1022,8 @@ function ExcludeSheet({ h, onClose, onSave }: { h: Homework | null; onClose: () 
           </Chip>
         ))}
       </div>
-      <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="직접 입력" className={inputCls} />
+      <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="직접 입력" className={cx(inputCls, overText(reason, 20) && inputErrCls)} />
+      <FieldError>{overText(reason, 20)}</FieldError>
     </Sheet>
   )
 }

@@ -7,6 +7,7 @@ import { guardianFromRequest } from '@/lib/server/session'
 import { kstIso } from '@/lib/server/time'
 import { uuid } from '@/lib/shared/schemas'
 import { logChange } from '@/lib/server/audit'
+import { inviteInvalid } from '@/lib/server/invite'
 
 export const GET = api<{ id: string }>('public', async (c) => {
   await assertNotLimited('INVITE_LOOKUP', c.ip, 30)
@@ -15,7 +16,7 @@ export const GET = api<{ id: string }>('public', async (c) => {
     select i.expires_at, i.invitee_label, f.name as family_name, g.display_name as inviter_name
     from invites i join families f on f.id = i.family_id left join guardians g on g.id = i.created_by_guardian_id
     where i.code = ${c.params.id} and i.used_at is null and i.revoked_at is null and i.expires_at > now()`
-  if (!i) throw new AppError('INVITE_INVALID') // 존재하지 않는 코드도 동일 응답
+  if (!i) throw await inviteInvalid(c.params.id)
   const me = await guardianFromRequest(c.req)
   return ok({ familyName: i.familyName, inviterName: i.inviterName, inviteeLabel: i.inviteeLabel, expiresAt: kstIso(i.expiresAt), isLoggedIn: !!me })
 })
