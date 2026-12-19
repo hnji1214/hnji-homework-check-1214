@@ -1,6 +1,6 @@
 "use client"
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, CalendarArrowDown, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle, Copy, Heart, MoreHorizontal, Plus, Repeat2, X } from 'lucide-react'
+import { AlertTriangle, CalendarArrowDown, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Heart, MoreHorizontal, Plus, Repeat2, X } from 'lucide-react'
 import { useApp } from '../store'
 import { errText, http } from '@/lib/client/api'
 import {
@@ -65,6 +65,11 @@ function useDeleteHomework() {
     return h.seriesId && following ? app.deleteSeriesFollowing(h.seriesId, h.date) : app.deleteHomework(h.id)
   }
 }
+
+const deleteItems = (h: Homework, remove: (h: Homework, following: boolean) => Promise<void>) => [
+  { label: h.seriesId ? '이 날만 삭제' : '숙제 삭제', danger: true, onClick: () => void remove(h, false) },
+  ...(h.seriesId ? [{ label: '이 날부터 모두 삭제', danger: true, onClick: () => void remove(h, true) }] : []),
+]
 
 /* ---------- 숙제 수정 / 이력 ---------- */
 function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose: () => void; onDone: (msg: string) => void }) {
@@ -211,23 +216,6 @@ function HistorySheet({ h, onClose }: { h: Homework | null; onClose: () => void 
 }
 
 
-function StatusMark({ h }: { h: Homework }) {
-  if (h.excluded) return <span className="t-caption rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-600">제외({h.excluded})</span>
-  return h.done ? (
-    <span className="t-caption flex items-center gap-1 font-semibold text-done-text">
-      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-done-fill">
-        <Check size={15} color="#fff" strokeWidth={3.5} />
-      </span>
-      완료
-    </span>
-  ) : (
-    <span className="t-caption flex items-center gap-1 text-gray-600">
-      <Circle size={22} className="text-gray-400" strokeWidth={2.5} />
-      아직
-    </span>
-  )
-}
-
 /** 몇 번 미뤄졌는지 (보호자 화면에만) */
 function MovedBadge({ n }: { n: number }) {
   return <span className="t-badge shrink-0 rounded-full bg-warn-bg px-2 py-0.5 text-warn-text">{n}번 미뤄짐</span>
@@ -295,17 +283,94 @@ function MoveSheet({ h, onClose, onMoved }: { h: Homework | null; onClose: () =>
   )
 }
 
-function PlanRow({ h, onClick }: { h: Homework; onClick: () => void }) {
+/* ---------- 계획 화면의 하루치 목록: 짜는 일(추가·수정·옮기기·삭제·순서)만 한다. 완료 확인은 체크 확인 화면에서 ---------- */
+function PlanRow({ h, onClick }: { h: Homework; onClick?: () => void }) {
   return (
-    <button onClick={onClick} className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-gray-50">
-      <SubjectIcon subject={h.subject} size={32} />
-      <span className={cx('t-body min-w-0 flex-1 truncate', h.excluded ? 'text-gray-500 line-through decoration-gray-300' : 'text-gray-800')}>
-        <Raw>{h.title}</Raw> {h.amount && <span className="text-gray-600">{h.amount}</span>}
+    <button onClick={onClick} disabled={!onClick} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left enabled:hover:bg-gray-50">
+      <span className={cx('shrink-0', (h.done || h.excluded) && 'opacity-40')}>
+        <SubjectIcon subject={h.subject} size={32} />
+      </span>
+      <span className={cx('t-body min-w-0 flex-1 truncate', h.excluded ? 'text-gray-500 line-through decoration-gray-300' : h.done ? 'text-gray-500' : 'text-gray-800')}>
+        <Raw>{h.title}</Raw> {h.amount && <span className={h.done ? 'text-gray-500' : 'text-gray-600'}>{h.amount}</span>}
+        {h.done && <span className="sr-only"> (다 한 숙제)</span>}
       </span>
       {h.moved && !h.done && <MovedBadge n={h.moved} />}
       {h.repeat && <Repeat2 size={16} className="shrink-0 text-gray-500" aria-label="반복" />}
-      <StatusMark h={h} />
+      {h.excluded ? (
+        <span className="t-caption shrink-0 rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-600">제외({h.excluded})</span>
+      ) : (
+        <span className={cx('t-caption tnum flex shrink-0 items-center gap-1 text-gray-600', h.done && 'opacity-50')} aria-label={`별 ${h.stars}개`}>
+          <StarShape size={16} /> {h.stars}
+        </span>
+      )}
     </button>
+  )
+}
+
+function PlanDay({ date, title, items, ctx, onMenu }: { date: string; title: string; items: Homework[]; ctx: PCtx; onMenu: (h: Homework) => void }) {
+  const { reorderHomework } = useApp()
+  const [sorting, setSorting] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const isToday = date === TODAY
+  const checkable = date <= TODAY && items.length > 0
+  const sortMode = sorting && items.length > 1
+  const reorder = async (id: string, dir: -1 | 1) => {
+    setSaving(true)
+    await reorderHomework(id, dir)
+    setSaving(false)
+  }
+  const arrow = 'flex h-11 w-11 items-center justify-center rounded-full text-sky-700 hover:bg-gray-100 disabled:opacity-30'
+  return (
+    <section>
+      {/* 오늘·지난 날은 그날의 확인 화면으로, 앞으로 올 날은 숙제 추가로 */}
+      <button
+        onClick={() => ctx.nav(checkable ? { id: 'checks', date } : { id: 'homework', date })}
+        aria-label={`${longDate(date)} ${checkable ? '체크 확인' : '숙제 추가'}`}
+        className="mb-1.5 flex min-h-11 w-full items-center gap-2 px-1 text-left"
+      >
+        <span className={cx('t-strong', isToday ? 'text-sky-700' : 'text-gray-800')}>{title}</span>
+        {isToday && <span className="t-badge rounded-full bg-sky-700 px-2 py-0.5 text-white">오늘</span>}
+        {items.length > 0 && <span className="t-caption tnum text-gray-600">숙제 {items.length}개</span>}
+        {checkable && (
+          <span className="t-caption ml-auto flex items-center text-gray-600">
+            체크 확인 <ChevronRight size={16} />
+          </span>
+        )}
+      </button>
+      <Card className={cx('overflow-hidden p-0', isToday && 'border-sky-400 ring-1 ring-sky-400')}>
+        <div className="divide-y divide-gray-200">
+          {items.map((h, i) => (
+            <div key={h.id} className="flex items-center">
+              <PlanRow h={h} onClick={sortMode ? undefined : () => onMenu(h)} />
+              {sortMode && (
+                <span className="flex shrink-0 pr-1">
+                  <button disabled={saving || i === 0} onClick={() => void reorder(h.id, -1)} aria-label={`${h.title} 위로 옮기기`} className={arrow}>
+                    <ChevronUp size={24} />
+                  </button>
+                  <button disabled={saving || i === items.length - 1} onClick={() => void reorder(h.id, 1)} aria-label={`${h.title} 아래로 옮기기`} className={arrow}>
+                    <ChevronDown size={24} />
+                  </button>
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className={cx('flex', items.length > 0 && 'border-t border-gray-200')}>
+          {sortMode ? (
+            <p className="t-caption flex h-11 flex-1 items-center px-4 text-gray-600">이 순서대로 아이 화면에 보여요</p>
+          ) : (
+            <button onClick={() => ctx.nav({ id: 'homework', date })} className="t-caption flex h-11 flex-1 items-center gap-1.5 px-4 font-semibold text-sky-700 hover:bg-sky-50">
+              <Plus size={16} /> 숙제 추가
+            </button>
+          )}
+          {items.length > 1 && (
+            <button onClick={() => setSorting((v) => !v)} className="t-caption h-11 shrink-0 px-4 font-semibold text-sky-700 hover:bg-sky-50">
+              {sortMode ? '순서 다 정했어요' : '순서 바꾸기'}
+            </button>
+          )}
+        </div>
+      </Card>
+    </section>
   )
 }
 
@@ -320,6 +385,13 @@ export function Calendar({ ctx }: { ctx: PCtx }) {
   const [offset, setOffset] = useState(0)
   const [selected, setSelected] = useState(TODAY)
   const [copyOpen, setCopyOpen] = useState(false)
+  const [menu, setMenu] = useState<Homework | null>(null)
+  const [editHw, setEditHw] = useState<Homework | null>(null)
+  const [move, setMove] = useState<Homework | null>(null)
+  const removeHomework = useDeleteHomework()
+  const remove = async (h: Homework, following: boolean) => {
+    if (await removeHomework(h, following)) ctx.toast('숙제를 삭제했어요')
+  }
   const days = WEEK.map((d) => addDays(d, offset * 7))
   const weekItems = app.homework.filter((h) => days.includes(h.date))
   const { ensureRange } = app
@@ -386,45 +458,14 @@ export function Calendar({ ctx }: { ctx: PCtx }) {
               </div>
             ) : (
               <div className="space-y-4 px-4 pt-4 pb-28">
-                {days.map((d) => {
-                  const items = weekItems.filter((h) => h.date === d)
-                  const counted = items.filter((h) => !h.excluded)
-                  const done = counted.filter((h) => h.done).length
-                  const ex = items.length - counted.length
-                  const isToday = d === TODAY
-                  return (
-                    <section key={d}>
-                      <button onClick={() => ctx.nav({ id: 'checks', date: d })} className="mb-1.5 flex min-h-9 w-full items-center gap-2 px-1 text-left">
-                        <span className={cx('t-strong', isToday ? 'text-sky-700' : 'text-gray-800')}>
-                          {wd(d)} {dayNum(d)}
-                        </span>
-                        {isToday && <span className="t-badge rounded-full bg-sky-700 px-2 py-0.5 text-white">오늘</span>}
-                        <span className="t-caption tnum ml-auto text-gray-600">
-                          {counted.length > 0 && `${done}/${counted.length} 완료`}
-                          {ex > 0 && ` · 제외 ${ex}`}
-                        </span>
-                      </button>
-                      <Card className={cx('overflow-hidden p-0', isToday && 'border-sky-400 ring-1 ring-sky-400')}>
-                        <div className="divide-y divide-gray-200">
-                          {items.map((h) => (
-                            <PlanRow key={h.id} h={h} onClick={() => ctx.nav({ id: 'checks', date: d })} />
-                          ))}
-                        </div>
-                        <button
-                          onClick={() => ctx.nav({ id: 'homework', date: d })}
-                          className={cx('t-caption flex h-11 w-full items-center gap-1.5 px-4 font-semibold text-sky-700 hover:bg-sky-50', items.length > 0 && 'border-t border-gray-200')}
-                        >
-                          <Plus size={16} /> 숙제 추가
-                        </button>
-                      </Card>
-                    </section>
-                  )
-                })}
+                {days.map((d) => (
+                  <PlanDay key={d} date={d} title={`${wd(d)} ${dayNum(d)}`} items={weekItems.filter((h) => h.date === d)} ctx={ctx} onMenu={setMenu} />
+                ))}
               </div>
             )}
           </>
         ) : (
-          <MonthView selected={selected} setSelected={setSelected} ctx={ctx} />
+          <MonthView selected={selected} setSelected={setSelected} ctx={ctx} onMenu={setMenu} />
         )}
       </div>
 
@@ -436,6 +477,26 @@ export function Calendar({ ctx }: { ctx: PCtx }) {
         <Plus size={28} />
       </button>
 
+      <ActionSheet
+        open={!!menu}
+        onClose={() => setMenu(null)}
+        title={menu?.title ?? ''}
+        items={
+          menu
+            ? [
+                { label: '숙제 수정', onClick: () => setEditHw(menu) },
+                ...(canMove(menu)
+                  ? [{ label: '다른 날로 옮기기', onClick: () => setMove(menu) }]
+                  : !menu.done && !menu.excluded
+                    ? [{ label: '날짜 바꾸기', onClick: () => setEditHw(menu) }]
+                    : []),
+                ...deleteItems(menu, remove),
+              ]
+            : []
+        }
+      />
+      <EditHomeworkSheet h={editHw} onClose={() => setEditHw(null)} onDone={(m) => { setEditHw(null); ctx.toast(m) }} />
+      <MoveSheet h={move} onClose={() => setMove(null)} onMoved={(to) => { setMove(null); ctx.toast(`${longDate(to)}로 옮겼어요`) }} />
       <CopySheet open={copyOpen} onClose={() => setCopyOpen(false)} targetDays={days} ctx={ctx} />
     </>
   )
@@ -454,7 +515,7 @@ function DayDot({ state }: { state: 'all' | 'some' | 'none' | null }) {
   return <span className="h-3 w-3 rounded-full border-2 border-gray-400 bg-white" />
 }
 
-function MonthView({ selected, setSelected, ctx }: { selected: string; setSelected: (d: string) => void; ctx: PCtx }) {
+function MonthView({ selected, setSelected, ctx, onMenu }: { selected: string; setSelected: (d: string) => void; ctx: PCtx; onMenu: (h: Homework) => void }) {
   const { homework, ensureRange } = useApp()
   const [monthOffset, setMonthOffset] = useState(0)
   const base = parse(TODAY)
@@ -537,20 +598,7 @@ function MonthView({ selected, setSelected, ctx }: { selected: string; setSelect
         </div>
       </Card>
 
-      <section>
-        <p className="t-strong mb-2 px-1 text-gray-800">{longDate(selected)}</p>
-        <Card className="overflow-hidden p-0">
-          <div className="divide-y divide-gray-200">
-            {list.length === 0 && <p className="t-body px-4 py-4 text-gray-600">이 날은 숙제가 없어요.</p>}
-            {list.map((h) => (
-              <PlanRow key={h.id} h={h} onClick={() => ctx.nav({ id: 'checks', date: selected })} />
-            ))}
-          </div>
-          <button onClick={() => ctx.nav({ id: 'homework', date: selected })} className="t-caption flex h-11 w-full items-center gap-1.5 border-t border-gray-200 px-4 font-semibold text-sky-700 hover:bg-sky-50">
-            <Plus size={16} /> 숙제 추가
-          </button>
-        </Card>
-      </section>
+      <PlanDay key={selected} date={selected} title={longDate(selected)} items={list} ctx={ctx} onMenu={onMenu} />
     </div>
   )
 }
@@ -842,13 +890,6 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
   const [hist, setHist] = useState<Homework | null>(null)
   const [exclude, setExclude] = useState<Homework | null>(null)
   const [move, setMove] = useState<Homework | null>(null)
-  const [sorting, setSorting] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const reorder = async (id: string, dir: -1 | 1) => {
-    setSaving(true)
-    await app.reorderHomework(id, dir)
-    setSaving(false)
-  }
   const items = app.homework.filter((h) => h.date === date)
   const counted = items.filter((h) => !h.excluded)
   const done = counted.filter((h) => h.done).length
@@ -885,15 +926,7 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
             </Btn>
           </Card>
         )}
-        {items.length > 1 && (
-          <div className="flex items-center justify-between gap-3">
-            <p className="t-caption text-gray-600">{sorting ? '이 순서대로 아이 화면에 보여요' : ''}</p>
-            <Btn variant={sorting ? 'primary' : 'ghost'} size="sm" onClick={() => setSorting((v) => !v)}>
-              {sorting ? '다 했어요' : '순서 바꾸기'}
-            </Btn>
-          </div>
-        )}
-        {items.map((h, i) => (
+        {items.map((h) => (
           <Card key={h.id} className={cx(h.excluded && 'bg-gray-50')}>
             <div className="flex gap-3">
               <button
@@ -913,20 +946,9 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
                   <p className="t-strong min-w-0 flex-1 truncate text-gray-800">
                     <Raw>{h.title}</Raw> {h.amount && <span className="font-normal text-gray-600">{h.amount}</span>}
                   </p>
-                  {sorting && items.length > 1 ? (
-                    <span className="-mr-2 flex shrink-0">
-                      <button disabled={saving || i === 0} onClick={() => void reorder(h.id, -1)} aria-label={`${h.title} 위로 옮기기`} className="flex h-11 w-11 items-center justify-center rounded-full text-sky-700 hover:bg-gray-100 disabled:opacity-30">
-                        <ChevronUp size={24} />
-                      </button>
-                      <button disabled={saving || i === items.length - 1} onClick={() => void reorder(h.id, 1)} aria-label={`${h.title} 아래로 옮기기`} className="flex h-11 w-11 items-center justify-center rounded-full text-sky-700 hover:bg-gray-100 disabled:opacity-30">
-                        <ChevronDown size={24} />
-                      </button>
-                    </span>
-                  ) : (
                   <button onClick={() => setMenu(h)} className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100" aria-label="더보기">
                     <MoreHorizontal size={20} />
                   </button>
-                  )}
                 </div>
                 <p className="t-caption mt-1 text-gray-600">
                   {h.excluded
@@ -995,8 +1017,7 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
                   : { label: '제외하기 (완수율에서 빼요)', onClick: () => setExclude(menu) },
                 { label: '숙제 수정', onClick: () => setEditHw(menu) },
                 { label: '이력 보기', onClick: () => setHist(menu) },
-                { label: menu.seriesId ? '이 날만 삭제' : '숙제 삭제', danger: true, onClick: () => void remove(menu, false) },
-                ...(menu.seriesId ? [{ label: '이 날부터 모두 삭제', danger: true, onClick: () => void remove(menu, true) }] : []),
+                ...deleteItems(menu, remove),
               ]
             : []
         }
