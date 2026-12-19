@@ -7,7 +7,7 @@ import { applyLedger, netEarned } from './points'
 import { hwSelect } from './serialize'
 import { notifyChild } from './notify'
 import { kidNotice } from './kid-text'
-import { diffDays, todayKst } from './time'
+import { addDays, diffDays, todayKst } from './time'
 
 /** 숙제 1건 조회 (가족 격리: 다른 가족은 404). lock=true면 행 잠금 */
 export async function getHomework(q: Q, familyId: string, id: string, lock = false): Promise<Row> {
@@ -17,6 +17,14 @@ export async function getHomework(q: Q, familyId: string, id: string, lock = fal
     : await q`${hwSelect(q)} where h.id = ${id} and h.family_id = ${familyId} and h.deleted_at is null`
   if (!h) throw new AppError('NOT_FOUND')
   return h
+}
+
+/** 기간 숙제의 시작일을 확인한다. 하루짜리(시작일 없음·같은 날)는 null */
+export function checkedStart(startDate: string | null | undefined, dueDate: string): string | null {
+  if (!startDate || startDate === dueDate) return null
+  if (startDate > dueDate) throw new AppError('VALIDATION_ERROR', { fields: { dueDate: '끝나는 날은 시작하는 날보다 뒤여야 합니다.' } })
+  if (dueDate > addDays(startDate, 92)) throw new AppError('VALIDATION_ERROR', { fields: { dueDate: '기간은 최대 3개월입니다.' } })
+  return startDate
 }
 
 export async function inJudgedPeriod(q: Q, childId: string, date: string): Promise<boolean> {
@@ -142,7 +150,7 @@ export async function moveHomework(q: Q, familyId: string, hw: Row, toDate: stri
   if (hw.dueDate > today) throw new AppError('INVALID_STATE', { message: '아직 날짜가 되지 않은 숙제예요.' })
   if (toDate < today || toDate <= hw.dueDate) throw new AppError('VALIDATION_ERROR', { fields: { toDate: '원래 날짜보다 뒤, 오늘 이후 날짜를 골라 주세요.' } })
   if (diffDays(toDate, today) > 366) throw new AppError('VALIDATION_ERROR', { fields: { toDate: '1년 안의 날짜를 골라 주세요.' } })
-  await q`update homeworks set due_date = ${toDate} where id = ${hw.id}`
+  await q`update homeworks set due_date = ${toDate}, start_date = null where id = ${hw.id}`
   await logChange(q, {
     familyId, type: 'HOMEWORK', targetId: hw.id, summary: `${eulReul(hw.title)} ${hw.dueDate}에서 ${toDate}로 옮김`,
     before: { dueDate: hw.dueDate }, after: { action: 'MOVE', fromDate: hw.dueDate, toDate }, actor,

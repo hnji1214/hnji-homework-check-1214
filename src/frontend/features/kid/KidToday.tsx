@@ -16,6 +16,10 @@ export default function KidToday({ onCheck, undoable, go }: { onCheck: (id: stri
   const todays = homework.filter((h) => h.date === TODAY && !h.excluded)
   const doneN = todays.filter((h) => h.done).length
   const left = todays.length - doneN
+  // 꼭 오늘 해야 하는 숙제. 기간 숙제는 끝나는 날에만 들어간다
+  const must = todays.filter((h) => !h.until || h.until === TODAY)
+  const mustLeft = must.filter((h) => !h.done).length
+  const finished = todays.length > 0 && (left === 0 || (must.length > 0 && mustLeft === 0))
   // 내일 숙제만. 다 한 것은 빼되, 방금 누른 것은 되돌릴 수 있게 안내가 떠 있는 동안 남겨 둔다
   const upcoming = homework.filter((h) => h.date === addDays(TODAY, 1) && !h.excluded && (!h.done || h.id === undoable))
 
@@ -24,6 +28,8 @@ export default function KidToday({ onCheck, undoable, go }: { onCheck: (id: stri
       ? '오늘은 숙제가 없어! 푹 쉬자'
       : left === 0
         ? '오늘 숙제 다 했다! 대단해!'
+        : finished
+          ? '오늘 할 숙제는 다 했어! 천천히 하는 숙제도 있어'
         : doneN === 0
           ? `오늘 숙제 ${todays.length}개! 어떤 것부터 할까?`
           : left === 1
@@ -45,13 +51,13 @@ export default function KidToday({ onCheck, undoable, go }: { onCheck: (id: stri
     <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[auto_1fr] lg:gap-6 lg:space-y-0">
       <div className="empty:hidden lg:col-start-2">
       {/* 받은 칭찬: 알림함이 아니라 첫 화면에서 바로 보이게 */}
-      <CheerChat left={left} />
+      <CheerChat left={must.length > 0 ? mustLeft : left} />
       </div>
 
       <div className="space-y-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
       {/* 오늘이 며칠 무슨 요일인지 + 인사 */}
       <section className="flex items-center gap-4 rounded-[28px] bg-gradient-to-br from-kp-100 to-kp-50 px-6 py-5">
-        <Mascot size={72} mood={left === 0 && todays.length > 0 ? 'celebrate' : 'hello'} className={cx('shrink-0', left === 0 && todays.length > 0 && 'anim-jump')} />
+        <Mascot size={72} mood={finished ? 'celebrate' : 'hello'} className={cx('shrink-0', finished && 'anim-jump')} />
         <div className="min-w-0 break-keep">
           <p className="kid-display text-gray-800">{longDate(TODAY)}</p>
           <p className="kid-card text-gray-600">{greeting}</p>

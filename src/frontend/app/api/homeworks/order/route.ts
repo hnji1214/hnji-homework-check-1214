@@ -1,4 +1,4 @@
-// API-042 하루 숙제 순서 저장 (보호자). 아이 화면은 이 순서대로 보여 준다
+// API-042 하루 숙제 순서 저장 (보호자, 기간 숙제 제외). 아이 화면은 이 순서대로 보여 준다
 import { z } from 'zod'
 import { api, ok } from '@/lib/server/http'
 import { transaction } from '@/lib/server/db'
@@ -10,7 +10,7 @@ export const PUT = api('guardian', async (c) => {
   const g = c.guardian!
   return transaction(async (tx) => {
     const rows = await tx`
-      select id from homeworks where family_id = ${g.familyId} and deleted_at is null and due_date = ${b.date} order by id for update`
+      select id from homeworks where family_id = ${g.familyId} and deleted_at is null and start_date is null and due_date = ${b.date} order by id for update`
     const have = new Set(rows.map((r) => r.id as string))
     const sent = new Set(b.homeworkIds)
     if (have.size !== sent.size || b.homeworkIds.length !== sent.size || [...have].some((x) => !sent.has(x))) {

@@ -13,12 +13,14 @@ import {
   iso,
   longDate,
   md,
+  onDay,
   parse,
   wd,
+  untilText,
   type Homework,
   type SubjectKey,
 } from '../data'
-import { Raw, Sheet, StarShape, SubjectIcon, Switch, cx } from '../shared/ui'
+import { Raw, Sheet, StarShape, SubjectIcon, cx } from '../shared/ui'
 import { Btn, Card, Chip, Label, PHeader, Segmented, Stepper, FieldError, inputCls, inputErrCls, overText, type PCtx } from './pui'
 import { useDialog } from './Dialog'
 import { ActionSheet, CheckEditSheet } from './sheets'
@@ -71,6 +73,11 @@ const deleteItems = (h: Homework, remove: (h: Homework, following: boolean) => P
   ...(h.seriesId ? [{ label: '이 날부터 모두 삭제', danger: true, onClick: () => void remove(h, true) }] : []),
 ]
 
+/** 기간 숙제의 날짜 오류 */
+const periodErr = (start: string, end: string) =>
+  end <= start ? '끝나는 날은 시작하는 날보다 뒤여야 해요' : end > addDays(start, 92) ? `최대 3개월이에요. ${md(addDays(start, 92))}까지 고를 수 있어요` : ''
+const periodText = (h: Homework) => `${md(h.start!)}~${h.start!.slice(0, 7) === h.date.slice(0, 7) ? `${dayNum(h.date)}일` : md(h.date)}`
+
 /* ---------- 숙제 수정 / 이력 ---------- */
 function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose: () => void; onDone: (msg: string) => void }) {
   const app = useApp()
@@ -78,6 +85,7 @@ function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose
   const [subject, setSubject] = useState<SubjectKey>('etc')
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState('')
+  const [start, setStart] = useState('') // 비어 있으면 하루 숙제
   const [date, setDate] = useState(TODAY)
   const [stars, setStars] = useState(1)
   const [busy, setBusy] = useState(false)
@@ -88,12 +96,14 @@ function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose
     setSubject(h.subject)
     setTitle(h.title)
     setAmount(h.amount ?? '')
+    setStart(h.start ?? '')
     setDate(h.date)
     setStars(h.stars)
   }, [h])
   const locked = !!h && (h.done || !!h.excluded)
   const titleErr = title.trim() ? overText(title, 30) : '숙제 이름을 적어 주세요'
   const amountErr = overText(amount, 30)
+  const dateErr = start ? periodErr(start, date) : ''
   return (
     <Sheet
       open={!!h}
@@ -119,12 +129,12 @@ function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose
           <Btn
             size="lg"
             className="flex-[2]"
-            disabled={!!titleErr || !!amountErr || busy}
+            disabled={!!titleErr || !!amountErr || !!dateErr || busy}
             onClick={async () => {
               if (!h) return
               setBusy(true)
               const body = { subject, title: title.trim(), amount: amount.trim() || undefined, stars }
-              const ok = h.seriesId && scope === 'FOLLOWING' ? await app.editSeriesFollowing(h.seriesId, h.date, body) : await app.editHomework(h.id, { ...body, date })
+              const ok = h.seriesId && scope === 'FOLLOWING' ? await app.editSeriesFollowing(h.seriesId, h.date, body) : await app.editHomework(h.id, { ...body, start: start || undefined, date })
               setBusy(false)
               if (ok) onDone('숙제를 고쳤어요')
             }}
@@ -170,8 +180,35 @@ function EditHomeworkSheet({ h, onClose, onDone }: { h: Homework | null; onClose
           <FieldError>{amountErr}</FieldError>
         </div>
         <div>
-          <Label>마감일</Label>
-          <input type="date" value={date} disabled={locked || scope === 'FOLLOWING'} onChange={(e) => e.target.value && setDate(e.target.value)} className={inputCls} />
+          <Label>{start ? '기간' : '숙제할 날'}</Label>
+          {!h?.seriesId && !locked && (
+            <div className="mb-2 flex gap-2">
+              <Chip
+                selected={!start}
+                onClick={() => {
+                  setStart('')
+                  if (start && start >= TODAY) setDate(start)
+                }}
+              >
+                하루
+              </Chip>
+              <Chip
+                selected={!!start}
+                onClick={() => {
+                  if (start) return
+                  setStart(date)
+                  setDate(addDays(date, 4))
+                }}
+              >
+                기간
+              </Chip>
+            </div>
+          )}
+          <div className="space-y-2">
+            {start && <input type="date" aria-label="시작하는 날" value={start} disabled={locked} onChange={(e) => e.target.value && setStart(e.target.value)} className={inputCls} />}
+            <input type="date" aria-label={start ? '끝나는 날' : '숙제할 날'} value={date} disabled={locked || scope === 'FOLLOWING'} onChange={(e) => e.target.value && setDate(e.target.value)} className={cx(inputCls, dateErr && inputErrCls)} />
+          </div>
+          <FieldError>{dateErr}</FieldError>
           {locked && <p className="t-caption mt-1 text-gray-600">완료·제외된 숙제의 날짜는 바꿀 수 없어요</p>}
         </div>
         <div>
@@ -294,6 +331,7 @@ function PlanRow({ h, onClick }: { h: Homework; onClick?: () => void }) {
         <Raw>{h.title}</Raw> {h.amount && <span className={h.done ? 'text-gray-500' : 'text-gray-600'}>{h.amount}</span>}
         {h.done && <span className="sr-only"> (다 한 숙제)</span>}
       </span>
+      {h.start && <span className="t-badge shrink-0 rounded-full bg-sky-50 px-2 py-0.5 text-sky-700">{periodText(h)}</span>}
       {h.moved && !h.done && <MovedBadge n={h.moved} />}
       {h.repeat && <Repeat2 size={16} className="shrink-0 text-gray-500" aria-label="반복" />}
       {h.excluded ? (
@@ -313,7 +351,8 @@ function PlanDay({ date, title, items, ctx, onMenu }: { date: string; title: str
   const [saving, setSaving] = useState(false)
   const isToday = date === TODAY
   const checkable = date <= TODAY && items.length > 0
-  const sortMode = sorting && items.length > 1
+  const singles = items.filter((h) => !h.start) // 기간 숙제는 순서를 정하지 않고 맨 아래에 둔다
+  const sortMode = sorting && singles.length > 1
   const reorder = async (id: string, dir: -1 | 1) => {
     setSaving(true)
     await reorderHomework(id, dir)
@@ -339,15 +378,15 @@ function PlanDay({ date, title, items, ctx, onMenu }: { date: string; title: str
       </button>
       <Card className={cx('overflow-hidden p-0', isToday && 'border-sky-400 ring-1 ring-sky-400')}>
         <div className="divide-y divide-gray-200">
-          {items.map((h, i) => (
+          {[...singles, ...items.filter((h) => h.start)].map((h, i) => (
             <div key={h.id} className="flex items-center">
               <PlanRow h={h} onClick={sortMode ? undefined : () => onMenu(h)} />
-              {sortMode && (
+              {sortMode && !h.start && (
                 <span className="flex shrink-0 pr-1">
                   <button disabled={saving || i === 0} onClick={() => void reorder(h.id, -1)} aria-label={`${h.title} 위로 옮기기`} className={arrow}>
                     <ChevronUp size={24} />
                   </button>
-                  <button disabled={saving || i === items.length - 1} onClick={() => void reorder(h.id, 1)} aria-label={`${h.title} 아래로 옮기기`} className={arrow}>
+                  <button disabled={saving || i === singles.length - 1} onClick={() => void reorder(h.id, 1)} aria-label={`${h.title} 아래로 옮기기`} className={arrow}>
                     <ChevronDown size={24} />
                   </button>
                 </span>
@@ -363,7 +402,7 @@ function PlanDay({ date, title, items, ctx, onMenu }: { date: string; title: str
               <Plus size={16} /> 숙제 추가
             </button>
           )}
-          {items.length > 1 && (
+          {singles.length > 1 && (
             <button onClick={() => setSorting((v) => !v)} className="t-caption h-11 shrink-0 px-4 font-semibold text-sky-700 hover:bg-sky-50">
               {sortMode ? '순서 다 정했어요' : '순서 바꾸기'}
             </button>
@@ -393,7 +432,8 @@ export function Calendar({ ctx }: { ctx: PCtx }) {
     if (await removeHomework(h, following)) ctx.toast('숙제를 삭제했어요')
   }
   const days = WEEK.map((d) => addDays(d, offset * 7))
-  const weekItems = app.homework.filter((h) => days.includes(h.date))
+  const weekItems = app.homework.filter((h) => !h.start && days.includes(h.date))
+  const periods = app.homework.filter((h) => h.start && h.start <= days[6] && h.date >= days[0])
   const { ensureRange } = app
   useEffect(() => {
     void ensureRange(days[0], days[6])
@@ -441,7 +481,7 @@ export function Calendar({ ctx }: { ctx: PCtx }) {
               </Btn>
             </div>
 
-            {weekItems.length === 0 ? (
+            {weekItems.length + periods.length === 0 ? (
               <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
                 <CalendarDays size={40} className="text-gray-400" />
                 <p className="t-body text-gray-800">
@@ -458,6 +498,21 @@ export function Calendar({ ctx }: { ctx: PCtx }) {
               </div>
             ) : (
               <div className="space-y-4 px-4 pt-4 pb-28">
+                {periods.length > 0 && (
+                  <section>
+                    <p className="mb-1.5 flex min-h-11 items-center gap-2 px-1">
+                      <span className="t-strong text-gray-800">기간 안에 할 숙제</span>
+                      <span className="t-caption tnum text-gray-600">숙제 {periods.length}개</span>
+                    </p>
+                    <Card className="divide-y divide-gray-200 overflow-hidden p-0">
+                      {periods.map((h) => (
+                        <div key={h.id} className="flex">
+                          <PlanRow h={h} onClick={() => setMenu(h)} />
+                        </div>
+                      ))}
+                    </Card>
+                  </section>
+                )}
                 {days.map((d) => (
                   <PlanDay key={d} date={d} title={`${wd(d)} ${dayNum(d)}`} items={weekItems.filter((h) => h.date === d)} ctx={ctx} onMenu={setMenu} />
                 ))}
@@ -536,7 +591,7 @@ function MonthView({ selected, setSelected, ctx, onMenu }: { selected: string; s
     const n = items.filter((h) => h.done).length
     return n === items.length ? 'all' : n > 0 ? 'some' : 'none'
   }
-  const list = homework.filter((h) => h.date === selected)
+  const list = homework.filter((h) => h.date === selected || (h.start && h.start <= selected && h.date > selected))
 
   return (
     <div className="space-y-4 px-4 py-4 pb-28">
@@ -697,7 +752,9 @@ export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: stri
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState(initialDate)
   const [stars, setStars] = useState(1)
-  const [repeat, setRepeat] = useState(false)
+  const [mode, setMode] = useState<'day' | 'period' | 'repeat'>('day')
+  const repeat = mode === 'repeat'
+  const [until, setUntil] = useState(addDays(initialDate, 4))
   const [wds, setWds] = useState<number[]>([])
   const [end, setEnd] = useState(addDays(initialDate, 41))
 
@@ -718,8 +775,9 @@ export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: stri
     title: title.trim() ? overText(title, 30) : '숙제 이름을 적어 주세요',
     amount: overText(amount, 30),
     date: date > addDays(TODAY, 366) || date < addDays(TODAY, -366) ? '오늘부터 1년 안의 날짜를 골라 주세요' : '',
+    until: mode === 'period' ? periodErr(date, until) : '',
     weekdays: repeat && wds.length === 0 ? '요일을 하나 이상 골라 주세요' : '',
-    end: !repeat ? '' : end < date ? '끝나는 날은 시작일과 같거나 뒤여야 해요' : end > maxEnd ? `최대 3개월이에요. ${md(maxEnd)}까지 고를 수 있어요` : wds.length > 0 && repeatDates.length === 0 ? '이 기간에는 고른 요일이 없어요' : '',
+    end: !repeat ? '' : end < date ? '끝나는 날은 시작하는 날과 같거나 뒤여야 해요' : end > maxEnd ? `최대 3개월이에요. ${md(maxEnd)}까지 고를 수 있어요` : wds.length > 0 && repeatDates.length === 0 ? '이 기간에는 고른 요일이 없어요' : '',
   }
   const valid = !Object.values(errs).some(Boolean)
   const titleErr = title.trim() || tried || titleTouched ? errs.title : ''
@@ -735,7 +793,7 @@ export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: stri
       if (made == null) return
       ctx.toast(`${made}개의 숙제를 만들었어요`)
     } else {
-      const ok = await addHomework([{ ...base, date }])
+      const ok = await addHomework([mode === 'period' ? { ...base, start: date, date: until } : { ...base, date }])
       setSaving(false)
       if (!ok) return
       ctx.toast('숙제를 등록했어요')
@@ -810,37 +868,47 @@ export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: stri
           <FieldError>{errs.amount}</FieldError>
         </div>
         <div>
-          <Label required>{repeat ? '시작일' : '마감일'}</Label>
-          <input type="date" aria-label={repeat ? '시작일' : '마감일'} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={cx(inputCls, errs.date && inputErrCls)} />
+          <Label required>언제 할까요?</Label>
+          <Segmented
+            value={mode}
+            onChange={setMode}
+            options={[
+              { v: 'day', l: '하루' },
+              { v: 'period', l: '기간' },
+              { v: 'repeat', l: '반복' },
+            ]}
+          />
+          <p className="t-caption mt-2 mb-4 text-gray-600">
+            {mode === 'day' ? '고른 날에 한 번 해요.' : mode === 'period' ? '기간 안에 한 번만 하면 돼요. 별도 한 번 받아요.' : '고른 요일마다 해요. 할 때마다 별을 받아요.'}
+          </p>
+          <Label>{mode === 'day' ? '숙제할 날' : '시작하는 날'}</Label>
+          <input
+            type="date"
+            aria-label={mode === 'day' ? '숙제할 날' : '시작하는 날'}
+            value={date}
+            onChange={(e) => {
+              const v = e.target.value
+              if (!v) return
+              if (v >= until) setUntil(addDays(v, 4))
+              setDate(v)
+            }}
+            className={cx(inputCls, errs.date && inputErrCls)}
+          />
           <FieldError>{errs.date}</FieldError>
           {date < TODAY && !errs.date && (
             <p className="t-caption mt-2 flex items-center gap-1.5 text-warn-text">
               <AlertTriangle size={15} /> 지난 날짜예요. 기록을 고치는 용도로만 쓰세요
             </p>
           )}
-        </div>
-        <div>
-          <Label>별 (포인트)</Label>
-          <div className="flex items-center gap-3">
-            <Stepper value={stars} min={1} max={5} onChange={setStars} />
-            <span className="flex gap-0.5" aria-hidden>
-              {Array.from({ length: stars }, (_, i) => (
-                <StarShape key={i} size={18} stroke="#8A5A00" strokeWidth={1.2} />
-              ))}
-            </span>
-          </div>
-          <p className="t-caption mt-2 text-gray-600">큰 숙제는 별을 더 줄 수 있어요. (1~5)</p>
-        </div>
-
-        <div className="rounded-[16px] border border-gray-200">
-          <div className="flex min-h-14 items-center justify-between px-4">
-            <span className="t-strong flex items-center gap-2 text-gray-800">
-              <Repeat2 size={18} className="text-gray-600" /> 반복
-            </span>
-            <Switch on={repeat} onChange={setRepeat} label="반복" />
-          </div>
+          {mode === 'period' && (
+            <div className="anim-fade mt-4">
+              <Label>끝나는 날</Label>
+              <input type="date" aria-label="끝나는 날" value={until} min={addDays(date, 1)} max={maxEnd} onChange={(e) => e.target.value && setUntil(e.target.value)} className={cx(inputCls, errs.until && inputErrCls)} />
+              {errs.until ? <FieldError>{errs.until}</FieldError> : <p className="t-caption mt-1.5 text-gray-600">아이 화면에는 다 할 때까지 매일 보여요. 최대 3개월이에요.</p>}
+            </div>
+          )}
           {repeat && (
-            <div className="anim-fade space-y-4 border-t border-gray-200 px-4 py-4">
+            <div className="anim-fade mt-4 space-y-4 rounded-[16px] border border-gray-200 px-4 py-4">
               <div className="flex justify-between gap-1">
                 {WD_KEYS.map((w, i) => {
                   const on = wds.includes(i)
@@ -871,6 +939,18 @@ export function HomeworkForm({ ctx, date: initialDate }: { ctx: PCtx; date: stri
             </div>
           )}
         </div>
+        <div>
+          <Label>별 (포인트)</Label>
+          <div className="flex items-center gap-3">
+            <Stepper value={stars} min={1} max={5} onChange={setStars} />
+            <span className="flex gap-0.5" aria-hidden>
+              {Array.from({ length: stars }, (_, i) => (
+                <StarShape key={i} size={18} stroke="#8A5A00" strokeWidth={1.2} />
+              ))}
+            </span>
+          </div>
+          <p className="t-caption mt-2 text-gray-600">큰 숙제는 별을 더 줄 수 있어요. (1~5)</p>
+        </div>
       </div>
     </>
   )
@@ -890,7 +970,7 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
   const [hist, setHist] = useState<Homework | null>(null)
   const [exclude, setExclude] = useState<Homework | null>(null)
   const [move, setMove] = useState<Homework | null>(null)
-  const items = app.homework.filter((h) => h.date === date)
+  const items = app.homework.filter((h) => onDay(h, date))
   const counted = items.filter((h) => !h.excluded)
   const done = counted.filter((h) => h.done).length
   const cheers = app.dayCheers.filter((c) => c.date === date)
@@ -957,7 +1037,9 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
                       ? `${h.doneBy} ${h.doneAt} ${h.doneBy === app.child.name ? '체크' : '완료로 바꿈'}`
                       : h.repeat
                         ? '아직 · 반복 숙제'
-                        : '아직'}
+                        : h.start
+                          ? `아직 · ${untilText(h.date)} 하면 돼요`
+                          : '아직'}
                   {h.moved && (
                     <span className="ml-1.5">
                       <MovedBadge n={h.moved} />

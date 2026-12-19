@@ -41,8 +41,8 @@ export const POST = api('guardian', async (c) => {
     let created = 0
     for (const h of src.filter((x) => pick.has(x.id))) {
       await tx`
-        insert into homeworks (family_id, child_id, subject_id, title, amount, due_date, points, created_by_guardian_id)
-        values (${g.familyId}, ${child.id}, ${h.subjectId}, ${h.title}, ${h.amount}, ${addDays(h.dueDate, shift)}, ${h.points}, ${g.id})`
+        insert into homeworks (family_id, child_id, subject_id, title, amount, start_date, due_date, points, created_by_guardian_id)
+        values (${g.familyId}, ${child.id}, ${h.subjectId}, ${h.title}, ${h.amount}, ${h.startDate ? addDays(h.startDate, shift) : null}, ${addDays(h.dueDate, shift)}, ${h.points}, ${g.id})`
       created++
     }
     await logChange(tx, { familyId: g.familyId, type: 'HOMEWORK', summary: `지난 주 계획에서 숙제 ${created}개를 복사함`, after: { from: b.sourceWeekStart, to: b.targetWeekStart }, actor: { type: 'GUARDIAN', id: g.id, name: g.displayName } })

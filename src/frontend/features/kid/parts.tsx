@@ -1,7 +1,7 @@
 "use client"
 import { useEffect, useRef, useState } from 'react'
 import { Check, Heart, PencilLine } from 'lucide-react'
-import { SUBJECTS, type Homework, type SubjectKey } from '../data'
+import { SUBJECTS, untilText, type Homework, type SubjectKey } from '../data'
 import { Raw, StarShape, SubjectIcon, cx } from '../shared/ui'
 
 /** 아이 화면의 과목 이름 ('기타'는 아이가 모르는 말이라 바꿔 보여 준다) */
@@ -106,6 +106,7 @@ export function HomeworkCard({
           <div className="kid-body text-gray-600">
             {h.fromYesterday && !h.done && <span className="mr-2 inline-block rounded-full bg-kp-100 px-3 font-bold text-kp-700">어제 못 한 거</span>}
             {tomorrow && <span className="mr-2 inline-block rounded-full bg-kp-500 px-3 font-bold text-white">내일</span>}
+            {h.until && !h.done && <span className="mr-2 inline-block rounded-full bg-star-100 px-3 font-bold text-star-ink">{untilText(h.until)}</span>}
             {[kidSubject(h.subject), h.amount].filter(Boolean).join(' · ')}
           </div>
         </div>

@@ -43,6 +43,7 @@ type ApiHw = {
   subject: ApiSubject
   title: string
   amount: string | null
+  startDate?: string | null
   dueDate: string
   points: number
   status: 'TODO' | 'DONE' | 'EXCLUDED'
@@ -87,7 +88,9 @@ const toHw = (h: ApiHw): Homework => ({
   title: h.title,
   amount: h.amount || undefined,
   stars: h.points,
+  start: h.startDate ?? undefined,
   date: h.dueDate,
+  doneDate: h.status === 'DONE' && h.checkedAt ? isoDate(h.checkedAt) : undefined,
   done: h.status === 'DONE',
   doneBy: h.status === 'DONE' ? (h.checkedBy?.name ?? undefined) : undefined,
   doneAt: h.status === 'DONE' && h.checkedAt ? checkedLabel(h.checkedAt, h.dueDate) : undefined,
@@ -247,6 +250,7 @@ function useAppState() {
   const fetchRange = useCallback(async (from: string, to: string) => {
     const d = await http.get<{
       days: { date: string; homeworks: ApiHw[]; cheers: { id: string; message: string; homeworkId: string | null; author: { id?: string | null; name: string } }[] }[]
+      spanning?: ApiHw[]
     }>(`/api/homeworks?from=${from}&to=${to}`)
     const hws: Homework[] = []
     const dc: DayCheer[] = []
@@ -258,8 +262,10 @@ function useAppState() {
       }
       for (const h of day.homeworks) hws.push({ ...toHw(h), cheer: own.get(h.id) })
     }
+    hws.push(...(d.spanning ?? []).map(toHw))
+    const got = new Set(hws.map((h) => h.id))
     const byDate = (a: { date: string }, b: { date: string }) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
-    setHomework((p) => [...p.filter((h) => h.date < from || h.date > to), ...hws].sort(byDate))
+    setHomework((p) => [...p.filter((h) => !got.has(h.id) && (h.date < from || (h.start ?? h.date) > to)), ...hws].sort(byDate))
     setDayCheers((p) => [...p.filter((c) => c.date < from || c.date > to), ...dc].sort(byDate))
   }, [])
 
@@ -445,7 +451,7 @@ function useAppState() {
       for (const i of items) {
         const subjectId = subjectIds.current[i.subject]
         if (!subjectId) throw new ApiError(400, 'VALIDATION_ERROR', '과목을 찾을 수 없어요. 다시 시도해 주세요.')
-        await http.post('/api/homeworks', { subjectId, title: i.title, amount: i.amount ?? '', dueDate: i.date, points: i.stars })
+        await http.post('/api/homeworks', { subjectId, title: i.title, amount: i.amount ?? '', startDate: i.start ?? null, dueDate: i.date, points: i.stars })
       }
       await Promise.all([refreshHomework(), loadHome()])
       return true
@@ -455,11 +461,11 @@ function useAppState() {
     }
   }
   /** 숙제 수정 (반복 숙제는 이 날짜 건만 예외로 수정된다) */
-  async function editHomework(id: string, v: { subject: SubjectKey; title: string; amount?: string; date: string; stars: number }): Promise<boolean> {
+  async function editHomework(id: string, v: { subject: SubjectKey; title: string; amount?: string; start?: string; date: string; stars: number }): Promise<boolean> {
     try {
       const subjectId = subjectIds.current[v.subject]
       if (!subjectId) throw new ApiError(400, 'VALIDATION_ERROR', '과목을 찾을 수 없어요. 다시 시도해 주세요.')
-      await http.patch(`/api/homeworks/${id}`, { subjectId, title: v.title, amount: v.amount ?? '', dueDate: v.date, points: v.stars })
+      await http.patch(`/api/homeworks/${id}`, { subjectId, title: v.title, amount: v.amount ?? '', startDate: v.start ?? null, dueDate: v.date, points: v.stars })
       await Promise.all([refreshHomework(), loadHome(), loadLedger()])
       return true
     } catch (e) {
@@ -701,8 +707,8 @@ function useAppState() {
       http.get<{
         child: { id: string; name: string; avatar: AvatarKey }
         date: string
-        today: { id: string; subject: ApiSubject; title: string; amount: string | null; points: number; done: boolean; fromYesterday?: boolean; messageFromGuardian: string | null }[]
-        upcoming: { id: string; subject: ApiSubject; title: string; amount: string | null; points: number; dueDate: string; done: boolean }[]
+        today: { id: string; subject: ApiSubject; title: string; amount: string | null; points: number; done: boolean; startDate?: string | null; dueDate?: string; fromYesterday?: boolean; messageFromGuardian: string | null }[]
+        upcoming: { id: string; subject: ApiSubject; title: string; amount: string | null; points: number; startDate?: string | null; dueDate: string; done: boolean }[]
         stars: ApiPoints
         bonus: ApiBonus
         week: KidWeekDay[]
@@ -727,6 +733,7 @@ function useAppState() {
         amount: h.amount || undefined,
         stars: h.points,
         date: t.date,
+        until: h.startDate ? h.dueDate : undefined,
         done: h.done,
         fromYesterday: h.fromYesterday,
         note: h.messageFromGuardian ? { from: '엄마 아빠', text: h.messageFromGuardian, kind: h.done ? 'done' : 'redo' } : undefined,
@@ -737,7 +744,8 @@ function useAppState() {
         title: h.title,
         amount: h.amount || undefined,
         stars: h.points,
-        date: h.dueDate,
+        date: h.startDate ?? h.dueDate,
+        until: h.startDate ? h.dueDate : undefined,
         done: h.done,
       })),
     ])
@@ -881,7 +889,7 @@ function useAppState() {
   /** 보호자: 하루 숙제 순서 바꾸기 (dir -1 위로, +1 아래로) */
   async function reorderHomework(id: string, dir: -1 | 1) {
     const date = homework.find((h) => h.id === id)?.date
-    const ids = homework.filter((h) => h.date === date).map((h) => h.id)
+    const ids = homework.filter((h) => h.date === date && !h.start).map((h) => h.id)
     const i = ids.indexOf(id)
     const j = i + dir
     if (i < 0 || j < 0 || j >= ids.length) return
@@ -890,7 +898,7 @@ function useAppState() {
     const prev = homework
     const byId = new Map(homework.map((h) => [h.id, h]))
     let k = 0
-    setHomework(homework.map((h) => (h.date === date ? byId.get(next[k++])! : h)))
+    setHomework(homework.map((h) => (h.date === date && !h.start ? byId.get(next[k++])! : h)))
     try {
       await http.put('/api/homeworks/order', { date, homeworkIds: next })
     } catch (e) {

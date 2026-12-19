@@ -17,6 +17,10 @@ export const hwSelect = (q: Q) => q`
   left join children cc on cc.id = h.checked_by_child_id
   left join guardians gg on gg.id = h.checked_by_guardian_id`
 
+/** 그날 보여 줄 숙제: 그날이 숙제할 날(기간이면 마지막 날)이거나, 기간 안이면서 아직 안 했거나 그날 한 숙제 */
+export const activeOn = (q: Q, date: string) => q`(h.due_date = ${date} or (h.start_date <= ${date} and h.due_date > ${date}
+  and (h.status <> 'DONE' or (h.checked_at at time zone 'Asia/Seoul')::date = ${date})))`
+
 /** 교환 + 처리 보호자 이름 조인 */
 export const exSelect = (q: Q) => q`
   select e.*, g.display_name as processed_by_name
@@ -31,6 +35,7 @@ export function serializeHomework(r: Row) {
     subject: { id: r.subjectId, name: r.subjectName, icon: r.subjectIcon, color: r.subjectColor },
     title: r.title,
     amount: r.amount,
+    startDate: r.startDate ?? null,
     dueDate: r.dueDate,
     points: r.points,
     status: r.status,

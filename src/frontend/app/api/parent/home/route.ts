@@ -3,7 +3,7 @@ import { api, ok } from '@/lib/server/http'
 import { db } from '@/lib/server/db'
 import { getSummary } from '@/lib/server/points'
 import { bonusProgress } from '@/lib/server/bonus'
-import { exSelect, hwSelect, serializeExchange, serializeHomework } from '@/lib/server/serialize'
+import { activeOn, exSelect, hwSelect, serializeExchange, serializeHomework } from '@/lib/server/serialize'
 import { maybeChild } from '@/lib/server/family-util'
 import { kstIso, todayKst } from '@/lib/server/time'
 
@@ -13,8 +13,8 @@ export const GET = api('guardian', async (c) => {
   const today = todayKst()
   const child = await maybeChild(q, g.familyId)
   const hws = await q`
-    ${hwSelect(q)} where h.family_id = ${g.familyId} and h.deleted_at is null and h.due_date = ${today}
-    order by h.sort_order, h.created_at`
+    ${hwSelect(q)} where h.family_id = ${g.familyId} and h.deleted_at is null and ${activeOn(q, today)}
+    order by h.due_date, h.sort_order, h.created_at`
   const pending = await q`${exSelect(q)} where e.family_id = ${g.familyId} and e.status = 'REQUESTED' order by e.requested_at`
   const [appr] = await q`select count(*)::int as n from exchanges where family_id = ${g.familyId} and status = 'APPROVED'`
   const [jd] = await q`

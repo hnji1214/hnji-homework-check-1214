@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { AlertCircle, Check, ChevronRight, Circle, Heart, Info, X } from 'lucide-react'
 import { useApp } from '../store'
-import { SUBJECTS, TODAY, josa, longDate } from '../data'
+import { SUBJECTS, TODAY, josa, longDate, onDay, untilText } from '../data'
 import { Raw, RewardIcon, StarShape, SubjectIcon } from '../shared/ui'
 import { Btn, Card, PHeader, SectionHead, type PCtx } from './pui'
 import { RejectSheet } from './sheets'
@@ -17,7 +17,7 @@ export default function Home({ ctx }: { ctx: PCtx }) {
   const [banner, setBanner] = useState(true)
   const [reject, setReject] = useState<string | null>(null)
 
-  const todays = app.homework.filter((h) => h.date === TODAY && !h.excluded)
+  const todays = app.homework.filter((h) => onDay(h, TODAY) && !h.excluded)
   const doneN = todays.filter((h) => h.done).length
   const requests = app.exchanges.filter((e) => e.status === 'requested' && !later.includes(e.id))
   const rejectEx = app.exchanges.find((e) => e.id === reject)
@@ -146,7 +146,7 @@ export default function Home({ ctx }: { ctx: PCtx }) {
                         </p>
                       ) : (
                         <p className="t-caption flex items-center gap-1 text-gray-600">
-                          <Circle size={13} strokeWidth={2.5} /> 아직{h.moved && ` · ${h.moved}번 미뤄짐`}
+                          <Circle size={13} strokeWidth={2.5} /> 아직{h.start && ` · ${untilText(h.date)}`}{h.moved && ` · ${h.moved}번 미뤄짐`}
                         </p>
                       )}
                     </div>

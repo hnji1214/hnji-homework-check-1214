@@ -102,6 +102,12 @@ export type Homework = {
   doneAt?: string
   excluded?: string
   repeat?: boolean
+  /** 기간 숙제의 시작하는 날. 이때 date 는 끝나는 날 (보호자 화면) */
+  start?: string
+  /** 완료한 날짜 (보호자 화면) */
+  doneDate?: string
+  /** 기간 숙제의 끝나는 날 (아이 화면) */
+  until?: string
   /** 다른 날로 미룬 횟수 (보호자 화면) */
   moved?: number
   /** 어제 못 해서 오늘로 넘어온 숙제 (아이 화면) */
@@ -138,6 +144,15 @@ export type NewsKind = 'heart' | 'gift' | 'star' | 'pencil'
 export type News = { id: string; kind: NewsKind; text: string; sub?: string; unread: boolean }
 export type DayCheer = { id: string; date: string; from: string; text: string; authorId?: string | null }
 
+/** 그날 보여 줄 숙제인지: 기간 숙제는 시작하는 날부터 할 때까지 매일, 그리고 끝나는 날에 보인다 (서버 activeOn 과 같은 규칙) */
+export const onDay = (h: Homework, d: string) => h.date === d || (!!h.start && h.start <= d && h.date > d && (!h.done || h.doneDate === d))
+/** '금요일까지' 처럼 끝나는 날을 짧게 */
+export function untilText(d: string) {
+  if (d === TODAY) return '오늘까지'
+  if (d === addDays(TODAY, 1)) return '내일까지'
+  return d > TODAY && d < addDays(TODAY, 7) ? `${wd(d)}요일까지` : `${md(d)}까지`
+}
+
 /* ---------- API 응답 변환 보조 ---------- */
 const NAME_TO_SUBJECT: Record<string, SubjectKey> = {
   국어: 'korean', 수학: 'math', 영어: 'english', 과학: 'science', 사회: 'social', 독서: 'reading', 학원: 'academy', 기타: 'etc',
@@ -150,7 +165,7 @@ export function subjectKeyOf(s: { name: string; color?: string | null }): Subjec
 /** ISO 일시(+09:00) -> 날짜 / 시각 (일시 문자열의 한국 시간 부분을 그대로 사용) */
 export const isoDate = (t: string) => t.slice(0, 10)
 export const isoHm = (t: string) => t.slice(11, 16)
-/** 완료 시각 표시. 마감일과 다른 날에 체크했으면 날짜를 함께 적는다
+/** 완료 시각 표시. 숙제할 날과 다른 날에 체크했으면 날짜를 함께 적는다
  *  (전날 밤 미리 끝낸 숙제가 '21:30'만 보여 아직 오지 않은 시각처럼 읽히던 문제) */
 export function checkedLabel(t: string, dueDate: string) {
   const d = isoDate(t)

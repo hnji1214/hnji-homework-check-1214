@@ -727,7 +727,8 @@
 | subjectId | string | O | 숨김 과목 불가 |
 | title | string | O | 1~30자 |
 | amount | string | X | 0~30자 |
-| dueDate | string | O | `YYYY-MM-DD`, 오늘 기준 1년 이내 (과거 날짜 허용: 보호자 기록 보정용) |
+| startDate | string\|null | X | 기간 숙제의 시작하는 날. 없거나 `dueDate`와 같으면 하루 숙제. 기간은 최대 92일 |
+| dueDate | string | O | 숙제할 날(기간 숙제는 끝나는 날). `YYYY-MM-DD`, 오늘 기준 1년 이내 (과거 날짜 허용: 보호자 기록 보정용) |
 | points | integer | X | 1~5, 기본 1 |
 
 **Response (201 Created)**
@@ -756,7 +757,7 @@
 |-----------|-----------|------|
 | 400 | VALIDATION_ERROR | 범위 밖 |
 | 404 | NOT_FOUND | |
-| 409 | INVALID_STATE | 완료·제외 숙제의 마감일 변경 |
+| 409 | INVALID_STATE | 완료·제외 숙제의 날짜(startDate·dueDate) 변경 |
 
 #### API-074. 못 한 숙제 다른 날로 옮기기
 
@@ -958,8 +959,8 @@
 
 | 필드 | 설명 |
 |------|------|
-| today | 오늘 마감 숙제, 제외 숙제 미포함. 정렬: sortOrder(보호자가 정한 순서) → 등록순. 완료해도 자리를 옮기지 않는다(같은 자리를 다시 눌러 되돌릴 수 있게) |
-| upcoming | 내일 숙제만 ("내일 숙제, 미리 해도 돼" 영역). 완료한 숙제도 `done: true`로 내려주고, 화면에서 방금 누른 것 외에는 감춘다 |
+| today | 오늘 할 숙제, 제외 숙제 미포함. 기간 숙제는 시작하는 날부터 다 할 때까지 매일, 그리고 끝나는 날에 포함(`startDate`·`dueDate`로 구분). 정렬: sortOrder(보호자가 정한 순서) → 등록순. 완료해도 자리를 옮기지 않는다(같은 자리를 다시 눌러 되돌릴 수 있게) |
+| upcoming | 내일 숙제만(기간 숙제는 내일 시작하는 것) ("내일 숙제, 미리 해도 돼" 영역). 완료한 숙제도 `done: true`로 내려주고, 화면에서 방금 누른 것 외에는 감춘다 |
 | stars | PointSummary에서 `debt` 제외 |
 | showWeeklyReviewCard | 금·토·일이면 true |
 | greeting | 서버가 상황별 문구 풀에서 골라 제공 (문구 목록은 화면설계서 부록) |
