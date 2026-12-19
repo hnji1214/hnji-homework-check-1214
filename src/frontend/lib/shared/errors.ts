@@ -54,5 +54,5 @@ export class AppError extends Error {
   }
 }
 
-export const AVATARS = ['bear', 'rabbit', 'cat', 'dog', 'penguin', 'fox', 'lion', 'panda', 'dino', 'robot', 'star', 'flower'] as const
+export const AVATARS = ['bear', 'rabbit', 'cat', 'dog', 'penguin', 'fox', 'lion', 'panda', 'dino', 'robot', 'star', 'flower', 'wolf'] as const
 export const SUBJECT_COLORS = ['korean', 'math', 'english', 'science', 'social', 'reading', 'academy', 'etc'] as const

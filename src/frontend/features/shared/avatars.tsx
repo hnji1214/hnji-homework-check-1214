@@ -2,7 +2,7 @@
 import { useId } from 'react'
 import { Gloss } from './ui'
 
-export type AvatarKey = 'bear' | 'rabbit' | 'cat' | 'dog' | 'penguin' | 'fox' | 'lion' | 'panda' | 'dino' | 'robot' | 'star' | 'flower'
+export type AvatarKey = 'bear' | 'rabbit' | 'cat' | 'dog' | 'penguin' | 'fox' | 'lion' | 'panda' | 'dino' | 'robot' | 'star' | 'flower' | 'wolf'
 export const AVATARS: { key: AvatarKey; name: string }[] = [
   { key: 'bear', name: '곰' },
   { key: 'rabbit', name: '토끼' },
@@ -10,6 +10,7 @@ export const AVATARS: { key: AvatarKey; name: string }[] = [
   { key: 'dog', name: '강아지' },
   { key: 'penguin', name: '펭귄' },
   { key: 'fox', name: '여우' },
+  { key: 'wolf', name: '늑대' },
   { key: 'lion', name: '사자' },
   { key: 'panda', name: '판다' },
   { key: 'dino', name: '공룡' },
@@ -55,7 +56,7 @@ export function Avatar({ k, size = 48 }: { k: AvatarKey; size?: number }) {
   const g = (n: string) => `url(#${n}${id})`
   const bg: Record<AvatarKey, string> = {
     bear: '#FFEDDF', rabbit: '#FCE6F0', cat: '#E8ECF2', dog: '#F3E9DF', penguin: '#E3F1FC', fox: '#FFEDDF',
-    lion: '#FFF4D6', panda: '#DDF5F2', dino: '#E3F5DC', robot: '#E8ECF2', star: '#FFF4D6', flower: '#FCE6F0',
+    lion: '#FFF4D6', panda: '#DDF5F2', dino: '#E3F5DC', robot: '#E8ECF2', star: '#FFF4D6', flower: '#FCE6F0', wolf: '#E2E8F6',
   }
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>
@@ -72,6 +73,7 @@ export function Avatar({ k, size = 48 }: { k: AvatarKey; size?: number }) {
         <G id={`j${id}`} c={['#E3EAF4', '#B6C4D8', '#8C9DB5']} />
         <G id={`k${id}`} c={['#FFE488', '#FFC83D', '#F0A91C']} />
         <G id={`m${id}`} c={['#FFB0CD', '#F48FB8', '#DE6C9A']} />
+        <G id={`w${id}`} c={['#A9B6CB', '#73839D', '#4C5A73']} />
         <G id={`n${id}`} c={['#C98A4A', '#A8672C', '#7E4A1B']} />
       </defs>
       <circle cx="32" cy="32" r="32" fill={bg[k]} />
@@ -135,6 +137,19 @@ export function Avatar({ k, size = 48 }: { k: AvatarKey; size?: number }) {
           <path d="M11 38 C19 38 27 44 32 54 C37 44 45 38 53 38 C50 48 41 54 32 54 C23 54 14 48 11 38 Z" fill="#fff" />
           <Face y={33} mouth={false} />
           <ellipse cx="32" cy="46.5" rx="2.6" ry="2" fill={INK} />
+        </g>
+      )}
+      {k === 'wolf' && (
+        <g>
+          <path d="M10 33 L13 5 L30 21 Z M54 33 L51 5 L34 21 Z" fill={g('w')} stroke="#5D6C86" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M15 24 L16 12 L25 21 Z M49 24 L48 12 L39 21 Z" fill="#EDF1F8" />
+          {/* 볼의 삐죽한 털 */}
+          <path d="M32 16 C46 16 54 25 54 34 L60 40 L52 42 L56 49 L46 49 C42 53 37 55 32 55 C27 55 22 53 18 49 L8 49 L12 42 L4 40 L10 34 C10 25 18 16 32 16 Z" fill={g('w')} />
+          <path d="M12 40 C21 36 26 30 32 22 C38 30 43 36 52 40 L49 43 L52 47 L45 47 C42 52 37 55 32 55 C27 55 22 52 19 47 L12 47 L15 43 Z" fill="#F4F6FA" />
+          <Face y={33} mouth={false} />
+          <path d="M28.5 40.5 Q32 38.5 35.5 40.5 Q34 44.5 32 44.5 Q30 44.5 28.5 40.5 Z" fill="#2B3447" />
+          <path d="M32 44.5 v2 M27.5 46.5 Q32 51 36.5 46.5" stroke={INK} strokeWidth="2" fill="none" strokeLinecap="round" />
+          <path d="M34.6 48.2 l1.2 2.6 1.4 -3.4" fill="#fff" />
         </g>
       )}
       {k === 'lion' && (
