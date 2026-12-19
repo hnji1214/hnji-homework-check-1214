@@ -60,6 +60,16 @@ function newRecognition(): Recognition | null {
   return C ? new C() : null
 }
 
+const VOICE_ERR: Record<string, string> = {
+  'not-allowed': '마이크를 쓸 수 없어요. 브라우저 설정에서 이 사이트의 마이크를 허용해 주세요',
+  'service-not-allowed': '이 기기에서 음성 인식이 꺼져 있어요. 아이폰은 설정에서 받아쓰기를 켜 주세요',
+  'audio-capture': '마이크를 찾지 못했어요. 다른 앱이 마이크를 쓰고 있는지 확인해 주세요',
+  network: '음성 인식 서비스에 연결하지 못했어요. 인터넷을 확인하거나 키보드 마이크를 써 주세요',
+  'language-not-supported': '이 브라우저는 한국어 음성 인식이 안 돼요. 키보드 마이크를 써 주세요',
+  aborted: '음성 인식이 끊겼어요. 다시 눌러 말해 주세요',
+  start: '마이크를 켜지 못했어요. 다시 눌러 주세요',
+}
+
 /* ---------- 홈: 넣기 버튼 3개 + 승인 대기 카드 ---------- */
 export function IntakeBox({ ctx }: { ctx: PCtx }) {
   const app = useApp()
@@ -68,15 +78,16 @@ export function IntakeBox({ ctx }: { ctx: PCtx }) {
   const [typed, setTyped] = useState('')
   const [typedAs, setTypedAs] = useState<'TEXT' | 'VOICE'>('TEXT')
   const [heard, setHeard] = useState('')
-  const rec = useRef<Recognition | null>(null)
+  const [voiceErr, setVoiceErr] = useState('')
+  const rec = useRef<{ r: Recognition; wait: (ms: number) => void; clear: () => void } | null>(null)
   const camera = useRef<HTMLInputElement>(null)
   const album = useRef<HTMLInputElement>(null)
   const typedErr = typed.trim().length > 5000 ? '글이 너무 길어요. 숙제가 있는 부분만 남겨 주세요' : ''
 
   // 화면을 떠나면 마이크를 끈다
-  useEffect(() => () => {
-    if (rec.current) rec.current.onend = null
-    rec.current?.abort()
+  useEffect(() => {
+    return () => stopVoice()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   function openText(as: 'TEXT' | 'VOICE') {
@@ -95,7 +106,9 @@ export function IntakeBox({ ctx }: { ctx: PCtx }) {
     }
     await app.submitIntake({ source: 'PHOTO', mediaType: 'image/jpeg', data })
   }
-  function listen() {
+  /** 음성 인식 시작. 브라우저가 끝났다는 신호를 안 주거나 중간에 끊어도 멈춰 있지 않게, 끝내는 길을 finish 하나로 모은다 */
+  function listen(retried = false) {
+    stopVoice()
     const r = newRecognition()
     if (!r) {
       ctx.toast('이 브라우저는 음성 인식이 안 돼요. 키보드의 마이크로 말해 주세요')
@@ -103,41 +116,66 @@ export function IntakeBox({ ctx }: { ctx: PCtx }) {
     }
     let said = ''
     let failed = ''
+    const finish = () => {
+      if (rec.current?.r !== r) return // 이미 끝냈거나 새로 시작한 뒤에 늦게 온 신호
+      stopVoice()
+      if (said.length >= 2) {
+        setSheet(null)
+        return void app.submitIntake({ source: 'VOICE', text: said.slice(0, 5000) })
+      }
+      // 바로 앞의 인식이 덜 정리돼 끊긴 경우: 한 번은 알아서 다시 시작한다
+      if (failed === 'aborted' && !retried) return listen(true)
+      setVoiceErr(VOICE_ERR[failed] ?? '말소리를 듣지 못했어요. 다시 눌러 말해 주세요')
+    }
     r.lang = 'ko-KR'
     r.interimResults = true
     r.continuous = false
     r.onresult = (e) => {
       said = Array.from(e.results, (x) => x[0].transcript).join(' ').trim()
       setHeard(said)
+      if (rec.current?.r === r) rec.current.wait(10_000)
     }
     r.onerror = (e) => {
       failed = e.error
+      console.warn('[voice]', e.error)
+      if (rec.current?.r === r) rec.current.wait(500) // 오류 뒤 onend 를 안 주는 브라우저가 있다
     }
-    r.onend = () => {
-      rec.current = null
-      setSheet((s) => (s === 'voice' ? null : s))
-      if (failed === 'aborted') return
-      if (said.length >= 2) return void app.submitIntake({ source: 'VOICE', text: said.slice(0, 5000) })
-      ctx.toast(failed === 'not-allowed' || failed === 'service-not-allowed' ? '마이크를 쓸 수 없어요. 브라우저 설정에서 마이크를 허용해 주세요' : '말소리를 듣지 못했어요. 다시 눌러 말해 주세요')
+    r.onend = finish
+    let timer = 0
+    const wait = (ms: number) => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(finish, ms)
     }
-    rec.current = r
+    rec.current = { r, wait, clear: () => window.clearTimeout(timer) }
     setHeard('')
+    setVoiceErr('')
     setSheet('voice')
+    wait(20_000) // 처음에는 마이크 허용 창에 답할 시간을 준다
     try {
       r.start()
     } catch {
-      rec.current = null
-      setSheet(null)
-      ctx.toast('마이크를 켜지 못했어요. 다시 눌러 주세요')
+      failed = 'start'
+      finish()
+    }
+  }
+  /** 마이크를 끄고 뒤늦은 신호를 막는다 */
+  function stopVoice() {
+    const cur = rec.current
+    rec.current = null
+    if (!cur) return
+    cur.clear()
+    cur.r.onresult = cur.r.onerror = cur.r.onend = null
+    try {
+      cur.r.abort()
+    } catch {
+      /* 이미 꺼짐 */
     }
   }
   function cancelVoice() {
-    if (rec.current) rec.current.onend = null
-    rec.current?.abort()
-    rec.current = null
+    stopVoice()
     setSheet(null)
   }
-  const start = { PHOTO: () => setSheet('photo'), VOICE: listen, TEXT: () => openText('TEXT') }
+  const start = { PHOTO: () => setSheet('photo'), VOICE: () => listen(), TEXT: () => openText('TEXT') }
   const label = { PHOTO: '알림장 사진', VOICE: '말로 하기', TEXT: '공지 붙여넣기' }
   const shown = ORDER.filter((s) => modes[s] !== 'OFF')
 
@@ -224,20 +262,38 @@ export function IntakeBox({ ctx }: { ctx: PCtx }) {
       <Sheet
         open={sheet === 'voice'}
         onClose={cancelVoice}
-        title="듣고 있어요"
+        title={voiceErr ? '듣지 못했어요' : '듣고 있어요'}
         footer={
-          <Btn size="lg" className="w-full" onClick={() => rec.current?.stop()}>
-            <Check size={20} /> 말 끝났어요
-          </Btn>
+          voiceErr ? (
+            <div className="flex gap-2">
+              <Btn variant="secondary" size="lg" className="flex-1" onClick={() => openText('VOICE')}>
+                글로 적기
+              </Btn>
+              <Btn size="lg" className="flex-1" onClick={() => listen()}>
+                <Mic size={20} /> 다시 말하기
+              </Btn>
+            </div>
+          ) : (
+            <Btn
+              size="lg"
+              className="w-full"
+              onClick={() => {
+                rec.current?.wait(1500) // 끝났다는 신호가 안 오면 지금까지 들은 말로 진행한다
+                rec.current?.r.stop()
+              }}
+            >
+              <Check size={20} /> 말 끝났어요
+            </Btn>
+          )
         }
       >
         <div className="flex flex-col items-center gap-4 py-4 text-center">
-          <span className="flex h-20 w-20 animate-pulse items-center justify-center rounded-full bg-sky-50 text-sky-700">
+          <span className={cx('flex h-20 w-20 items-center justify-center rounded-full', voiceErr ? 'bg-gray-100 text-gray-500' : 'animate-pulse bg-sky-50 text-sky-700')}>
             <Mic size={36} />
           </span>
-          <p aria-live="polite" className={cx('t-h2', heard ? 'text-gray-800' : 'text-gray-500')}>
+          {voiceErr ? <p role="alert" className="t-strong text-gray-800">{voiceErr}</p> : <p aria-live="polite" className={cx('t-h2', heard ? 'text-gray-800' : 'text-gray-500')}>
             {heard || '예: 내일 수학 익힘책 23쪽까지'}
-          </p>
+          </p>}
         </div>
       </Sheet>
 
