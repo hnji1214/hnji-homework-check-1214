@@ -10,6 +10,7 @@ import Home from './Home'
 import { Calendar, Checks, HomeworkForm } from './Plan'
 import Rewards from './Rewards'
 import { Family, Notifications, Points, Report } from './Others'
+import { IntakeHistory, IntakeSettings } from './Intake'
 import { CheerSheet } from './sheets'
 import AuthFlow from './Auth'
 import { DialogProvider } from './Dialog'
@@ -47,7 +48,7 @@ export default function ParentApp({ inviteCode }: { inviteCode?: string } = {}) 
 
   const pending = app.exchanges.filter((e) => e.status === 'requested').length
   const activeTab =
-    screen.id === 'checks' ? 'home' : screen.id === 'homework' ? 'calendar' : screen.id === 'points' || screen.id === 'notifications' ? stack[0].id : screen.id
+    screen.id === 'checks' ? 'home' : screen.id === 'homework' ? 'calendar' : ['points', 'notifications', 'intakeHistory', 'intakeSettings'].includes(screen.id) ? stack[0].id : screen.id
   const hideTabs = screen.id === 'homework'
 
   useEffect(() => {
@@ -90,6 +91,8 @@ export default function ParentApp({ inviteCode }: { inviteCode?: string } = {}) 
           {screen.id === 'report' && <Report ctx={ctx} />}
           {screen.id === 'more' && <Family ctx={ctx} />}
           {screen.id === 'points' && <Points ctx={ctx} />}
+          {screen.id === 'intakeHistory' && <IntakeHistory ctx={ctx} />}
+          {screen.id === 'intakeSettings' && <IntakeSettings ctx={ctx} />}
           {screen.id === 'notifications' && <Notifications ctx={ctx} />}
         </div>
       </div>

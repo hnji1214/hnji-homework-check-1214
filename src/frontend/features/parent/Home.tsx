@@ -5,6 +5,7 @@ import { useApp } from '../store'
 import { SUBJECTS, TODAY, josa, longDate, onDay, untilText } from '../data'
 import { Raw, RewardIcon, StarShape, SubjectIcon } from '../shared/ui'
 import { Btn, Card, PHeader, SectionHead, type PCtx } from './pui'
+import { IntakeBox } from './Intake'
 import { RejectSheet } from './sheets'
 import { MoodFace } from '../shared/MoodFace'
 import { Avatar } from '../shared/avatars'
@@ -113,6 +114,8 @@ export default function Home({ ctx }: { ctx: PCtx }) {
             </div>
           )
         })}
+
+        <IntakeBox ctx={ctx} />
 
         <section>
           <SectionHead

@@ -1,6 +1,6 @@
 "use client"
 import { useEffect, useState } from 'react'
-import { ChevronRight, Copy, HelpCircle, Laptop, Link2, LogOut, Plus, Share2, Tablet, Trash2, Type } from 'lucide-react'
+import { ChevronRight, Copy, HelpCircle, History, Laptop, Link2, LogOut, Plus, Share2, Tablet, Trash2, Type, WandSparkles } from 'lucide-react'
 import { useApp } from '../store'
 import { errText, http } from '@/lib/client/api'
 import { AVATARS, Avatar, type AvatarKey } from '../shared/avatars'
@@ -422,6 +422,8 @@ export function Family({ ctx }: { ctx: PCtx }) {
             <Row icon={<StarShape size={22} fill="#fff" stroke="#4B5563" strokeWidth={2} />} label="포인트 내역" onClick={() => ctx.nav({ id: 'points' })} />
             <Row icon={<Type size={22} />} label="큰 글씨 모드" right={<Switch on={app.largeText} onChange={app.setLargeText} label="큰 글씨 모드" />} />
             <Row icon={<Link2 size={22} />} label="과목 관리" onClick={() => setSubjectsOpen(true)} />
+            <Row icon={<WandSparkles size={22} />} label="숙제 자동 등록 설정" onClick={() => ctx.nav({ id: 'intakeSettings' })} />
+            <Row icon={<History size={22} />} label="자동 등록 이력" onClick={() => ctx.nav({ id: 'intakeHistory' })} />
             <Row icon={<LogOut size={22} />} label="로그아웃" onClick={() => void app.logout()} />
           </Card>
         </section>

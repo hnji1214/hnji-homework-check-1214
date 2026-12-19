@@ -21,7 +21,7 @@ export type Ctx<P> = {
   familyId: string
   ip: string
   /** 요청 본문 JSON 파싱 + zod 검증 (T-9: text()로 읽고 잘못된 이스케이프 보정) */
-  parse: <T>(schema: ZodType<T, any, any>) => Promise<T>
+  parse: <T>(schema: ZodType<T, any, any>, maxBytes?: number) => Promise<T>
   setCookie: (name: string, value: string, maxAgeSec: number) => void
   clearCookie: (name: string) => void
 }
@@ -133,9 +133,9 @@ export function api<P = Record<string, never>>(role: Role, fn: (c: Ctx<P>) => Pr
 
       const ctx: Ctx<P> = {
         req, params, query: req.nextUrl.searchParams, guardian, kid, device, familyId, ip,
-        parse: async <T,>(schema: ZodType<T, any, any>) => {
+        parse: async <T,>(schema: ZodType<T, any, any>, maxBytes = MAX_BODY) => {
           const text = await req.text()
-          if (text.length > MAX_BODY) throw new AppError('PAYLOAD_TOO_LARGE')
+          if (text.length > maxBytes) throw new AppError('PAYLOAD_TOO_LARGE')
           return schema.parse(parseJson(text))
         },
         setCookie: (name, value, maxAge) => { cookiesToSet.push({ name, value, maxAge }) },

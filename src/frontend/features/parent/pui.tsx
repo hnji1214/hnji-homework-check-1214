@@ -14,6 +14,8 @@ export type PScreen =
   | { id: 'more' }
   | { id: 'points' }
   | { id: 'notifications' }
+  | { id: 'intakeHistory' }
+  | { id: 'intakeSettings' }
 
 export type CheerTarget = { homeworkId?: string; date: string; label: string }
 

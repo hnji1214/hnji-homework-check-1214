@@ -116,6 +116,31 @@ export type Homework = {
   cheer?: { id?: string; authorId?: string | null; from: string; text: string }
   note?: { from: string; text: string; kind: 'done' | 'redo' }
 }
+/** 숙제 자동 등록: 글·사진·말에서 찾은 후보. 승인해야 숙제가 된다 */
+export type IntakeSource = 'TEXT' | 'PHOTO' | 'VOICE'
+export type IntakeMode = 'AUTO' | 'ASK' | 'OFF'
+export type Draft = {
+  id: string
+  intakeId: string
+  source: IntakeSource
+  subject: { id: string; name: string; color: string }
+  title: string
+  amount: string | null
+  startDate: string | null
+  dueDate: string
+  points: number
+  dateGuessed: boolean
+  duplicate: boolean
+  quote: string | null
+  status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  autoApproved: boolean
+  edited: boolean
+  createdBy: string | null
+  createdAt: string
+  decidedBy: string | null
+  decidedAt: string | null
+  homework: { id: string; deleted: boolean; done: boolean } | null
+}
 export type Reward = { id: string; name: string; stars: number; icon: RewardIconKey; soldOut?: boolean; desc?: string }
 export type ExchangeStatus = 'requested' | 'approved' | 'delivered' | 'rejected'
 export type Exchange = {

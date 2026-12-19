@@ -17,6 +17,9 @@ import {
   mdShort,
   subjectKeyOf,
   type DayCheer,
+  type Draft,
+  type IntakeMode,
+  type IntakeSource,
   type Exchange,
   type Homework,
   type Ledger,
@@ -206,6 +209,10 @@ function useAppState() {
   const [kidHistory, setKidHistory] = useState<KidHistory[]>([])
   const [notice, setNotice] = useState<{ text: string; seq: number } | null>(null)
 
+  const [drafts, setDrafts] = useState<Draft[]>([])
+  const [intakeModes, setIntakeModes] = useState<Record<IntakeSource, IntakeMode>>({ TEXT: 'ASK', PHOTO: 'ASK', VOICE: 'ASK' })
+  const [intakeBusy, setIntakeBusy] = useState<IntakeSource | null>(null)
+
   const subjectIds = useRef<Partial<Record<SubjectKey, string>>>({})
   const [activeSubjects, setActiveSubjects] = useState<SubjectKey[]>(SUBJECT_ORDER)
   const ranges = useRef<[string, string][]>([])
@@ -313,6 +320,16 @@ function useAppState() {
     const r = await http.get<{ items: ApiNoti[] }>('/api/notifications?limit=30')
     setNotis(r.items.map(toNoti))
   }, [])
+  /** 승인 대기 숙제. 실패해도 나머지 화면은 그대로 뜨게 둔다 (다음 동기화가 맞춘다) */
+  const loadDrafts = useCallback(async () => {
+    try {
+      const r = await http.get<{ items: Draft[]; modes: Record<IntakeSource, IntakeMode> }>('/api/homework-drafts')
+      setDrafts(r.items)
+      setIntakeModes(r.modes)
+    } catch {
+      /* 다음 동기화에서 다시 */
+    }
+  }, [])
   const loadRule = useCallback(async () => {
     const r = await http.get<{ current: ApiRule | null }>('/api/bonus-rule')
     setBonusRule(toRule(r.current))
@@ -332,6 +349,7 @@ function useAppState() {
       loadLedger(),
       loadNotis(),
       loadRule(),
+      loadDrafts(),
     ]).then((r) => [r[0], r[1]] as const)
     if (fam.child) setChild({ id: fam.child.id, name: fam.child.name, avatar: fam.child.avatar })
     const map: Partial<Record<SubjectKey, string>> = {}
@@ -402,6 +420,7 @@ function useAppState() {
     setHomework([])
     setExchanges([])
     setLedger([])
+    setDrafts([])
     setParentAuth('login')
   }
 
@@ -495,6 +514,68 @@ function useAppState() {
     }
     await Promise.all([refreshHomework(), loadHome()]).catch(() => {})
     return true
+  }
+  /* ===== 보호자: 숙제 자동 등록 ===== */
+  /** 글·사진·말을 보내 숙제를 찾는다. 화면을 옮겨도 계속되도록 여기서 진행 상태를 들고 있다 */
+  async function submitIntake(body: { source: 'TEXT' | 'VOICE'; text: string } | { source: 'PHOTO'; mediaType: 'image/jpeg'; data: string }): Promise<boolean> {
+    if (intakeBusy) return false
+    setIntakeBusy(body.source)
+    try {
+      const r = await http.post<{ found: number; registered: number }>('/api/homework-drafts', body)
+      const ask = r.found - r.registered
+      say(
+        !r.found ? '숙제를 찾지 못했어요. 다시 해 보거나 직접 등록해 주세요'
+          : !r.registered ? `숙제 ${r.found}개를 찾았어요. 확인하고 승인해 주세요`
+            : ask ? `${r.registered}개는 바로 등록했고, ${ask}개는 확인이 필요해요` : `숙제 ${r.registered}개를 바로 등록했어요`,
+      )
+      await Promise.all([loadDrafts(), ...(r.registered ? [refreshHomework(), loadHome()] : [])]).catch(() => {})
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    } finally {
+      setIntakeBusy(null)
+    }
+  }
+  /** 승인·거절 공통. 다른 보호자가 먼저 처리했으면 목록을 다시 맞춘다 */
+  async function decideDrafts(url: string, body: unknown, ids: string[]): Promise<boolean> {
+    try {
+      await http.post(url, body)
+    } catch (e) {
+      fail(e)
+      if (e instanceof ApiError && (e.code === 'ALREADY_PROCESSED' || e.code === 'NOT_FOUND')) await loadDrafts()
+      return false
+    }
+    setDrafts((l) => l.filter((d) => !ids.includes(d.id)))
+    await Promise.all([loadDrafts(), refreshHomework(), loadHome()]).catch(() => {})
+    return true
+  }
+  const approveDrafts = (ids: string[]) => decideDrafts('/api/homework-drafts/approve', { ids }, ids)
+  const rejectDraft = (id: string) => decideDrafts('/api/homework-drafts/reject', { id }, [id])
+  async function approveEdited(id: string, v: { subject?: SubjectKey; title: string; amount: string; startDate: string | null; dueDate: string; points: number }): Promise<boolean> {
+    const { subject, ...rest } = v
+    return decideDrafts('/api/homework-drafts/approve', { id, edit: { ...rest, ...(subject ? { subjectId: subjectIds.current[subject] } : {}) } }, [id])
+  }
+  /** 자동 등록으로 들어간 숙제를 한 번에 삭제 */
+  async function removeIntakeHomeworks(homeworkIds: string[]): Promise<boolean> {
+    try {
+      await http.post('/api/homework-drafts/remove', { homeworkIds })
+    } catch (e) {
+      fail(e)
+      return false
+    }
+    setHomework((l) => l.filter((h) => !homeworkIds.includes(h.id)))
+    await Promise.all([refreshHomework(), loadHome(), loadLedger()]).catch(() => {})
+    return true
+  }
+  async function setIntakeMode(source: IntakeSource, mode: IntakeMode): Promise<boolean> {
+    try {
+      setIntakeModes((await http.put<{ modes: Record<IntakeSource, IntakeMode> }>('/api/homework-drafts/settings', { source, mode })).modes)
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
   }
   /** 과목 목록(숨김 포함) 조회 / 숨김 전환 */
   async function loadSubjects() {
@@ -955,6 +1036,7 @@ function useAppState() {
     todayMood, setMood, moodOpen, setMoodOpen, kidToggle, parentSetCheck, excludeHomework, addHomework, editHomework, deleteHomework, moveHomework, loadSubjects, setSubjectHidden, activeSubjects, addSeries, copyWeek, addCheer,
     requestExchange, cancelExchange, reorderHomework, approveExchange, rejectExchange, deliverExchange, saveReward, deleteReward,
     adjustPoints, setBonus, markNotisRead, markNewsRead,
+    drafts, intakeModes, intakeBusy, submitIntake, approveDrafts, approveEdited, rejectDraft, removeIntakeHomeworks, setIntakeMode,
   }
 }
 
