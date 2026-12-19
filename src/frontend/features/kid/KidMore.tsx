@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Gift, Heart, PencilLine, Star } from 'lucide
 import { useApp } from '../store'
 import { SUBJECTS, TODAY, WEEK, addDays, dayNum, md, mdShort, subjectKeyOf, wd, type NewsKind } from '../data'
 import { Laurel, Mascot, RewardIcon, StarShape, SubjectIcon, cx } from '../shared/ui'
-import { KidButton, KidSection } from './parts'
+import { KidButton, KidSection, kidSubject } from './parts'
 import type { KidScreen } from './KidApp'
 
 export function KidRecords({ go }: { go: (s: KidScreen) => void }) {
@@ -19,7 +19,7 @@ export function KidRecords({ go }: { go: (s: KidScreen) => void }) {
       <section className="space-y-4">
         <div className="flex items-center gap-4 rounded-[28px] bg-gradient-to-br from-kp-100 to-kp-50 px-6 py-5">
           <Laurel size={64} />
-          <p className="kid-title text-gray-800">연속 {streak}일째 숙제 완료!</p>
+          <p className="kid-title text-gray-800">{streak > 0 ? `${streak}일 동안 쭉 숙제를 다 했어!` : '오늘 숙제를 다 하면 첫째 날이야!'}</p>
         </div>
         <button
           onClick={() => go('weekly')}
@@ -38,7 +38,7 @@ export function KidRecords({ go }: { go: (s: KidScreen) => void }) {
             if (!r) return null
             const status =
               e.status === 'requested'
-                ? { t: '엄마 아빠가 확인 중', c: 'text-kp-600' }
+                ? { t: '엄마 아빠에게 물어보는 중', c: 'text-kp-600' }
                 : e.status === 'approved'
                   ? { t: '곧 받을 수 있어!', c: 'text-done-text' }
                   : e.status === 'delivered'
@@ -118,9 +118,10 @@ type WeeklyData = {
 }
 
 export function KidWeekly() {
-  const { say } = useApp()
+  const { say, available } = useApp()
   const [offset, setOffset] = useState(0)
   const isCurrent = offset === 0
+  const when = isCurrent ? '이번 주' : '이 주'
   const days = WEEK.map((d) => addDays(d, offset * 7))
   const [data, setData] = useState<WeeklyData | null>(null)
 
@@ -173,16 +174,16 @@ export function KidWeekly() {
 
       <section className="flex flex-col items-center gap-2 rounded-[28px] bg-gradient-to-br from-kp-100 to-kp-50 px-6 py-7 text-center">
         <Mascot size={96} mood="celebrate" />
-        <p className="kid-display text-gray-800">이번 주 숙제 {done}개 해냈어!</p>
+        <p className="kid-display text-gray-800">{when} 숙제 {done}개 해냈어!</p>
         <p className="kid-body text-gray-800">
-          별 {stars}개, 칭찬 {cheers.length}개 받았어
+          {when}에 별 {stars}개, 칭찬 {cheers.length}개 받았어
         </p>
       </section>
 
       <div className="grid grid-cols-3 gap-4">
         {[
           { l: '해낸 숙제', v: done },
-          { l: '받은 별', v: stars },
+          { l: `${when}에 받은 별`, v: stars },
           { l: '받은 칭찬', v: cheers.length },
         ].map((s) => (
           <div key={s.l} className="rounded-[28px] bg-kcard p-5 text-center">
@@ -191,6 +192,17 @@ export function KidWeekly() {
           </div>
         ))}
       </div>
+
+      {/* 홈의 '내 별'(지금 가진 별)과 숫자가 다른 이유 */}
+      <section className="flex items-center gap-4 rounded-[28px] bg-star-100 p-5">
+        <StarShape size={44} className="shrink-0" />
+        <div className="break-keep">
+          <p className="kid-card text-star-ink">지금 내 별은 {available}개야</p>
+          <p className="kid-body text-gray-800">
+            위에 있는 별은 {when}에 받은 별만 센 거야. 내 별은 전에 모은 별을 더하고, 선물로 바꾼 별은 빼서 숫자가 다를 수 있어.
+          </p>
+        </div>
+      </section>
 
       <section className="rounded-[28px] bg-kcard p-5">
         <div className="grid grid-cols-7 gap-2">
@@ -203,14 +215,14 @@ export function KidWeekly() {
         </div>
       </section>
 
-      <KidSection title="과목별로 해낸 것">
+      <KidSection title="이런 숙제를 해냈어">
         <div className="flex flex-wrap gap-3">
           {bySubject.map(([s, n]) => {
             const sub = SUBJECTS[s as keyof typeof SUBJECTS]
             return (
               <span key={s} className="kid-label flex h-14 items-center gap-2 rounded-full bg-kcard pr-5 pl-2" style={{ color: sub.fg }}>
                 <SubjectIcon subject={s as keyof typeof SUBJECTS} size={40} />
-                {sub.name} <span className="tnum text-gray-800">{n}</span>
+                {kidSubject(s as keyof typeof SUBJECTS)} <span className="tnum text-gray-800">{n}</span>
               </span>
             )
           })}

@@ -50,10 +50,23 @@ function Face({ y = 34, eye = INK, mouth = true, blush = true }: { y?: number; e
   )
 }
 
-/** 아바타 12종 (기분 얼굴과 같은 입체 스타일) */
-export function Avatar({ k, size = 48 }: { k: AvatarKey; size?: number }) {
-  const id = useId().replace(/:/g, '')
-  const g = (n: string) => `url(#${n}${id})`
+/** 저장된 값이 비었거나 모르는 값이어도 빈 원이 되지 않게 동물 하나로 정한다 (같은 값이면 항상 같은 동물) */
+function knownKey(k: string | null | undefined): AvatarKey {
+  if (!k) return 'bear'
+  if (AVATARS.some((a) => a.key === k)) return k as AvatarKey
+  return AVATARS[[...k].reduce((n, ch) => n + ch.codePointAt(0)!, 0) % AVATARS.length].key
+}
+/** 그라데이션을 못 그리는 브라우저에서 대신 칠할 색 */
+const FLAT: Record<string, string> = {
+  a: '#CF8F55', b: '#FDEAF2', c: '#A9B3C2', d: '#E7B880', e: '#46526A', f: '#F08A3A', g: '#F6C25A',
+  h: '#F1F3F7', i: '#6CC05A', j: '#B6C4D8', k: '#FFC83D', m: '#F48FB8', w: '#73839D', n: '#A8672C',
+}
+
+/** 아바타 13종 (기분 얼굴과 같은 입체 스타일) */
+export function Avatar({ k: raw, size = 48 }: { k: AvatarKey; size?: number }) {
+  const k = knownKey(raw)
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '')
+  const g = (n: string) => `url(#${n}${id}) ${FLAT[n]}`
   const bg: Record<AvatarKey, string> = {
     bear: '#FFEDDF', rabbit: '#FCE6F0', cat: '#E8ECF2', dog: '#F3E9DF', penguin: '#E3F1FC', fox: '#FFEDDF',
     lion: '#FFF4D6', panda: '#DDF5F2', dino: '#E3F5DC', robot: '#E8ECF2', star: '#FFF4D6', flower: '#FCE6F0', wolf: '#E2E8F6',

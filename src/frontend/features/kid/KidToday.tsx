@@ -4,19 +4,20 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useApp } from '../store'
 import { TODAY, WEEK, addDays, dayNum, wd } from '../data'
 import { Laurel, Mascot, StarShape, cx } from '../shared/ui'
-import { HomeworkCard } from './parts'
+import { HomeworkCard, KidSection } from './parts'
 import CheerChat from './CheerCard'
 import MoodCard from './MoodCard'
 import type { KidScreen } from './KidApp'
 
-export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HTMLElement) => void; go: (s: KidScreen) => void }) {
-  const { homework, week, bonusProg, kidWeek, streak, moveToday } = useApp()
+export default function KidToday({ onCheck, undoable, go }: { onCheck: (id: string, el: HTMLElement) => void; undoable: string | null; go: (s: KidScreen) => void }) {
+  const { homework, week, bonusProg, kidWeek, streak } = useApp()
   const [openUpcoming, setOpenUpcoming] = useState(false)
 
   const todays = homework.filter((h) => h.date === TODAY && !h.excluded)
   const doneN = todays.filter((h) => h.done).length
   const left = todays.length - doneN
-  const upcoming = homework.filter((h) => h.date > TODAY && h.date <= addDays(TODAY, 7) && !h.excluded)
+  // 내일 숙제만. 다 한 것은 빼되, 방금 누른 것은 되돌릴 수 있게 안내가 떠 있는 동안 남겨 둔다
+  const upcoming = homework.filter((h) => h.date === addDays(TODAY, 1) && !h.excluded && (!h.done || h.id === undoable))
 
   const greeting =
     todays.length === 0
@@ -45,12 +46,11 @@ export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HT
   }
 
   return (
-    <div className="space-y-6">
+    // 세로: 인사 → 숙제 → 나머지. 가로 태블릿: 왼쪽에 숙제, 오른쪽에 나머지를 두어 숙제가 첫 화면에 보이게
+    <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[auto_1fr] lg:gap-6 lg:space-y-0">
+      <div className="space-y-6 lg:col-start-2">
       {/* 받은 칭찬: 알림함이 아니라 첫 화면에서 바로 보이게 */}
       <CheerChat left={left} />
-
-      {/* 오늘의 기분: 엄마 아빠 화면에도 보인다 */}
-      <MoodCard />
 
       {/* 인사 + 주간 띠 */}
       <section className="overflow-hidden rounded-[28px] bg-kcard">
@@ -87,17 +87,22 @@ export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HT
           className="kid-label flex items-center gap-2 rounded-full bg-star-100 py-1.5 pr-5 pl-2 text-star-ink transition-transform active:scale-[0.97]"
         >
           <Laurel size={36} key={streak} className="anim-laurel" />
-          {streak}일 연속 해냈어!
+          {streak}일 동안 쭉 해냈어!
         </button>
       )}
 
+      </div>
+
+      <div className="space-y-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
       {/* 숙제 카드 */}
       {todays.length > 0 ? (
-        <div className="space-y-4">
-          {todays.map((h) => (
-            <HomeworkCard key={h.id} h={h} onCheck={onCheck} onMove={todays.length > 1 ? (d) => void moveToday(h.id, d) : undefined} />
-          ))}
-        </div>
+        <KidSection title="오늘 숙제">
+          <div className="space-y-4">
+            {todays.map((h) => (
+              <HomeworkCard key={h.id} h={h} onCheck={onCheck} />
+            ))}
+          </div>
+        </KidSection>
       ) : (
         <div className="flex flex-col items-center gap-3 py-12 text-center">
           <Mascot size={96} mood="rest" />
@@ -105,7 +110,7 @@ export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HT
         </div>
       )}
 
-      {/* 미리 해도 돼 */}
+      {/* 내일 숙제: 미리 해도 돼 */}
       {upcoming.length > 0 && (
         <section>
           <button
@@ -113,24 +118,30 @@ export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HT
             aria-expanded={openUpcoming}
             className="kid-card flex min-h-14 w-full items-center justify-between rounded-[28px] bg-kcard px-6 text-gray-800"
           >
-            미리 해도 돼 ({upcoming.length})
+            내일 숙제, 미리 해도 돼
             <ChevronDown size={28} className={cx('text-gray-600 transition-transform duration-200', openUpcoming && 'rotate-180')} />
           </button>
           {openUpcoming && (
             <div className="anim-fade mt-4 space-y-4">
               {upcoming.map((h) => (
-                <HomeworkCard key={h.id} h={h} onCheck={onCheck} showDate />
+                <HomeworkCard key={h.id} h={h} onCheck={onCheck} tomorrow />
               ))}
             </div>
           )}
         </section>
       )}
 
+      </div>
+
+      <div className="space-y-6 lg:col-start-2">
+      {/* 오늘의 기분: 엄마 아빠 화면에도 보인다 */}
+      <MoodCard />
+
       {/* 보너스 진행 */}
       {bonusOn && (
         <section className="rounded-[28px] bg-kcard p-6">
           <p className="kid-card text-gray-800">{bonusText}</p>
-          <div className="mt-3 flex gap-2" role="img" aria-label={`보너스까지 별 7칸 중 ${filled}칸`}>
+          <div className="mt-3 flex gap-2 lg:gap-0.5" role="img" aria-label={`보너스까지 별 7칸 중 ${filled}칸`}>
             {Array.from({ length: 7 }, (_, i) => (
               <StarShape key={i} size={44} variant={i < filled ? 'full' : 'empty'} stroke="#8A5A00" strokeWidth={1} />
             ))}
@@ -149,6 +160,7 @@ export default function KidToday({ onCheck, go }: { onCheck: (id: string, el: HT
         </span>
         <ChevronRight size={28} className="text-gray-600" />
       </button>
+      </div>
     </div>
   )
 }

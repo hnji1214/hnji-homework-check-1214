@@ -8,6 +8,7 @@ import type { MoodKey } from '@/lib/shared/moods'
 import {
   REWARD_ICONS,
   TODAY,
+  kstToday,
   WEEK,
   isoDate,
   checkedLabel,
@@ -692,7 +693,10 @@ function useAppState() {
   }
 
   /* ===== 아이 ===== */
+  const toggleSeq = useRef(0)
+  const toggleQueue = useRef<Promise<unknown>>(Promise.resolve())
   const loadKid = useCallback(async () => {
+    const seq = toggleSeq.current
     const [t, shop, rec, nt] = await Promise.all([
       http.get<{
         child: { id: string; name: string; avatar: AvatarKey }
@@ -710,6 +714,10 @@ function useAppState() {
       http.get<{ history: { type: string; text: string; stars: number; createdAt: string }[]; exchanges: ApiEx[] }>('/api/child/records?limit=50'),
       http.get<{ items: ApiNoti[] }>('/api/notifications?limit=30'),
     ])
+    // 태블릿을 켜 둔 채 날이 바뀌면 화면의 '오늘'도 새 날짜로 다시 시작한다
+    if (t.date !== TODAY && kstToday() === t.date) return window.location.reload()
+    // 불러오는 사이 아이가 또 눌렀으면 이 응답은 옛것이다. 마지막 체크가 끝난 뒤 다시 불러온다
+    if (seq !== toggleSeq.current) return
     setChild({ id: t.child.id, name: t.child.name, avatar: t.child.avatar })
     setHomework([
       ...t.today.map<Homework>((h) => ({
@@ -838,12 +846,18 @@ function useAppState() {
     const h = homework.find((x) => x.id === id)
     if (!h) return { done: false, allDone: false }
     const done = !h.done
+    const seq = ++toggleSeq.current
     setHomework((l) => l.map((x) => (x.id === id ? { ...x, done, note: done ? undefined : x.note } : x)))
     try {
-      const r = await http.put<{ done: boolean; allDone: boolean; praise: string | null; stars: ApiPoints; bonus: ApiBonus }>(`/api/child/homeworks/${id}/check`, { done })
+      // 빠르게 두 번 눌러도 누른 순서대로 저장되게 한 줄로 세운다
+      const sent = toggleQueue.current.then(() =>
+        http.put<{ done: boolean; allDone: boolean; praise: string | null; stars: ApiPoints; bonus: ApiBonus }>(`/api/child/homeworks/${id}/check`, { done }),
+      )
+      toggleQueue.current = sent.catch(() => {})
+      const r = await sent
       setPoints(r.stars)
       setBonusProg(r.bonus)
-      void loadKid().catch(() => {})
+      if (seq === toggleSeq.current) void loadKid().catch(() => {})
       return { done: r.done, allDone: r.allDone, praise: r.praise ?? undefined }
     } catch (e) {
       setHomework((l) => l.map((x) => (x.id === id ? { ...x, done: h.done } : x)))
@@ -864,9 +878,10 @@ function useAppState() {
       return null
     }
   }
-  /** 아이: 오늘 숙제 순서 바꾸기 (dir -1 위로, +1 아래로) */
-  async function moveToday(id: string, dir: -1 | 1) {
-    const ids = homework.filter((h) => h.date === TODAY && !h.excluded).map((h) => h.id)
+  /** 보호자: 하루 숙제 순서 바꾸기 (dir -1 위로, +1 아래로) */
+  async function reorderHomework(id: string, dir: -1 | 1) {
+    const date = homework.find((h) => h.id === id)?.date
+    const ids = homework.filter((h) => h.date === date).map((h) => h.id)
     const i = ids.indexOf(id)
     const j = i + dir
     if (i < 0 || j < 0 || j >= ids.length) return
@@ -875,12 +890,12 @@ function useAppState() {
     const prev = homework
     const byId = new Map(homework.map((h) => [h.id, h]))
     let k = 0
-    setHomework(homework.map((h) => (h.date === TODAY && !h.excluded ? byId.get(next[k++])! : h)))
+    setHomework(homework.map((h) => (h.date === date ? byId.get(next[k++])! : h)))
     try {
-      await http.put('/api/child/today/order', { date: TODAY, homeworkIds: next })
+      await http.put('/api/homeworks/order', { date, homeworkIds: next })
     } catch (e) {
       setHomework(prev)
-      fail(e, true)
+      fail(e)
     }
   }
   async function cancelExchange(id: string): Promise<boolean> {
@@ -930,7 +945,7 @@ function useAppState() {
     // 동작
     notice, clearNotice, say, ensureRange,
     todayMood, setMood, moodOpen, setMoodOpen, kidToggle, parentSetCheck, excludeHomework, addHomework, editHomework, deleteHomework, moveHomework, loadSubjects, setSubjectHidden, activeSubjects, addSeries, copyWeek, addCheer,
-    requestExchange, cancelExchange, moveToday, approveExchange, rejectExchange, deliverExchange, saveReward, deleteReward,
+    requestExchange, cancelExchange, reorderHomework, approveExchange, rejectExchange, deliverExchange, saveReward, deleteReward,
     adjustPoints, setBonus, markNotisRead, markNewsRead,
   }
 }

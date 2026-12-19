@@ -13,11 +13,12 @@ export const GET = api('kid', async (c) => {
   const q = db()
   const kid = c.kid!
   const today = todayKst()
+  const tomorrow = addDays(today, 1)
   const rows = await q`
     ${hwSelect(q)}
     where h.child_id = ${kid.childId} and h.deleted_at is null and h.status <> 'EXCLUDED'
-      and h.due_date between ${today} and ${addDays(today, 7)}
-    order by (h.status = 'DONE'), h.sort_order, h.created_at`
+      and h.due_date between ${today} and ${tomorrow}
+    order by h.sort_order, h.created_at`
   const todayRows = rows.filter((h) => h.dueDate === today)
   // 보호자가 남긴 한마디: 가장 최근 체크 변경 이력의 messageToChild
   const msgs = todayRows.length ? await q`
@@ -43,7 +44,7 @@ export const GET = api('kid', async (c) => {
       title: h.title, amount: h.amount, points: h.points, done: h.status === 'DONE', canCheck: true,
       fromYesterday: h.movedFrom === addDays(today, -1), sortOrder: h.sortOrder, messageFromGuardian: msgMap.get(h.id) ?? null,
     })),
-    upcoming: rows.filter((h) => h.dueDate > today).slice(0, 20).map((h) => ({ id: h.id, subject: { name: h.subjectName, icon: h.subjectIcon, color: h.subjectColor }, title: h.title, amount: h.amount, points: h.points, dueDate: h.dueDate, done: h.status === 'DONE', canCheck: true })),
+    upcoming: rows.filter((h) => h.dueDate === tomorrow).map((h) => ({ id: h.id, subject: { name: h.subjectName, icon: h.subjectIcon, color: h.subjectColor }, title: h.title, amount: h.amount, points: h.points, dueDate: h.dueDate, done: h.status === 'DONE', canCheck: true })),
     remaining,
     allDone: todayRows.length > 0 && remaining === 0,
     stars: await getSummary(q, kid.childId, true),

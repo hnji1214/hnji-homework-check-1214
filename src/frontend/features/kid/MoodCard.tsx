@@ -30,7 +30,7 @@ export default function MoodCard() {
             ))}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="kid-card block text-gray-800">오늘 기분은 어때?</span>
+            <span className="kid-card block break-keep text-gray-800">오늘 기분은 어때?</span>
             <span className="kid-body block text-gray-600">눌러서 알려 줘</span>
           </span>
           <span className="kid-label shrink-0 rounded-full bg-kp-500 px-4 py-2 text-white">고르기</span>

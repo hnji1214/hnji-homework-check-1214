@@ -1,6 +1,6 @@
 "use client"
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, CalendarArrowDown, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, Copy, Heart, MoreHorizontal, Plus, Repeat2, X } from 'lucide-react'
+import { AlertTriangle, CalendarArrowDown, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle, Copy, Heart, MoreHorizontal, Plus, Repeat2, X } from 'lucide-react'
 import { useApp } from '../store'
 import { errText, http } from '@/lib/client/api'
 import {
@@ -842,6 +842,13 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
   const [hist, setHist] = useState<Homework | null>(null)
   const [exclude, setExclude] = useState<Homework | null>(null)
   const [move, setMove] = useState<Homework | null>(null)
+  const [sorting, setSorting] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const reorder = async (id: string, dir: -1 | 1) => {
+    setSaving(true)
+    await app.reorderHomework(id, dir)
+    setSaving(false)
+  }
   const items = app.homework.filter((h) => h.date === date)
   const counted = items.filter((h) => !h.excluded)
   const done = counted.filter((h) => h.done).length
@@ -878,7 +885,15 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
             </Btn>
           </Card>
         )}
-        {items.map((h) => (
+        {items.length > 1 && (
+          <div className="flex items-center justify-between gap-3">
+            <p className="t-caption text-gray-600">{sorting ? '이 순서대로 아이 화면에 보여요' : ''}</p>
+            <Btn variant={sorting ? 'primary' : 'ghost'} size="sm" onClick={() => setSorting((v) => !v)}>
+              {sorting ? '다 했어요' : '순서 바꾸기'}
+            </Btn>
+          </div>
+        )}
+        {items.map((h, i) => (
           <Card key={h.id} className={cx(h.excluded && 'bg-gray-50')}>
             <div className="flex gap-3">
               <button
@@ -898,9 +913,20 @@ export function Checks({ ctx, initialDate }: { ctx: PCtx; initialDate: string })
                   <p className="t-strong min-w-0 flex-1 truncate text-gray-800">
                     <Raw>{h.title}</Raw> {h.amount && <span className="font-normal text-gray-600">{h.amount}</span>}
                   </p>
+                  {sorting && items.length > 1 ? (
+                    <span className="-mr-2 flex shrink-0">
+                      <button disabled={saving || i === 0} onClick={() => void reorder(h.id, -1)} aria-label={`${h.title} 위로 옮기기`} className="flex h-11 w-11 items-center justify-center rounded-full text-sky-700 hover:bg-gray-100 disabled:opacity-30">
+                        <ChevronUp size={24} />
+                      </button>
+                      <button disabled={saving || i === items.length - 1} onClick={() => void reorder(h.id, 1)} aria-label={`${h.title} 아래로 옮기기`} className="flex h-11 w-11 items-center justify-center rounded-full text-sky-700 hover:bg-gray-100 disabled:opacity-30">
+                        <ChevronDown size={24} />
+                      </button>
+                    </span>
+                  ) : (
                   <button onClick={() => setMenu(h)} className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100" aria-label="더보기">
                     <MoreHorizontal size={20} />
                   </button>
+                  )}
                 </div>
                 <p className="t-caption mt-1 text-gray-600">
                   {h.excluded

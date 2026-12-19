@@ -169,7 +169,7 @@
 | **아이** | | | | | |
 | API-040 | GET | /api/child/today | 오늘의 숙제 (홈 요약 포함) | 아이 | F-019, F-026, F-029, F-040 |
 | API-041 | PUT | /api/child/homeworks/{id}/check | 아이 체크·해제 | 아이 | F-020 |
-| API-042 | PUT | /api/child/today/order | 오늘 숙제 순서 저장 (P1) | 아이 | F-024 |
+| API-042 | PUT | /api/homeworks/order | 하루 숙제 순서 저장 (P1) | 보호자 | F-024 |
 | API-043 | POST | /api/child/homeworks/{id}/proof | 메모·사진 인증 (P1) | 아이 | F-023 |
 | **포인트** | | | | | |
 | API-044 | GET | /api/points/summary | 포인트 요약 | 보호자·아이 | F-026 |
@@ -943,7 +943,7 @@
     "today": [
       { "id": "uuid", "subject": { "name": "수학", "icon": "calculator", "color": "blue" }, "title": "수학 익힘", "amount": "1~10번", "points": 1, "done": false, "canCheck": true, "sortOrder": 1, "messageFromGuardian": null }
     ],
-    "upcoming": [ { "id": "uuid", "title": "독서록", "dueDate": "2027-01-13", "done": false, "canCheck": true } ],
+    "upcoming": [ { "id": "uuid", "title": "독서록", "dueDate": "2027-01-12", "done": false, "canCheck": true } ],
     "remaining": 2,
     "allDone": false,
     "stars": { "balance": 25, "reserved": 20, "available": 5 },
@@ -958,8 +958,8 @@
 
 | 필드 | 설명 |
 |------|------|
-| today | 오늘 마감 숙제, 제외 숙제 미포함. 정렬: 미완료 → sortOrder → 등록순 |
-| upcoming | 마감이 지나지 않은 이후 날짜 숙제 ("미리 해도 돼" 영역), 최대 7일 |
+| today | 오늘 마감 숙제, 제외 숙제 미포함. 정렬: sortOrder(보호자가 정한 순서) → 등록순. 완료해도 자리를 옮기지 않는다(같은 자리를 다시 눌러 되돌릴 수 있게) |
+| upcoming | 내일 숙제만 ("내일 숙제, 미리 해도 돼" 영역). 완료한 숙제도 `done: true`로 내려주고, 화면에서 방금 누른 것 외에는 감춘다 |
 | stars | PointSummary에서 `debt` 제외 |
 | showWeeklyReviewCard | 금·토·일이면 true |
 | greeting | 서버가 상황별 문구 풀에서 골라 제공 (문구 목록은 화면설계서 부록) |
@@ -1011,14 +1011,14 @@
 | 404 | NOT_FOUND | 없음·제외됨 | "앗, 이 숙제를 찾을 수 없어" |
 | 401 | UNAUTHORIZED | 아이 세션 만료 | (화면이 /kid/login으로 이동) |
 
-#### API-042. 오늘 숙제 순서 저장 (P1)
+#### API-042. 하루 숙제 순서 저장 (P1)
 
 | 항목 | 내용 |
 |------|------|
-| Method / URL | PUT `/api/child/today/order` |
-| Request | `date`(오늘), `homeworkIds`(string[], 오늘 숙제 전체 ID를 원하는 순서로) |
+| Method / URL | PUT `/api/homeworks/order` (보호자) |
+| Request | `date`, `homeworkIds`(string[], 그날 숙제 전체 ID를 원하는 순서로. 제외 숙제 포함) |
 | Response | `200 { "data": { "saved": true } }` |
-| 에러 | 400 VALIDATION_ERROR (오늘 숙제 목록과 불일치) |
+| 에러 | 400 VALIDATION_ERROR (그날 숙제 목록과 불일치) |
 
 #### API-043. 메모·사진 인증 (P1)
 

@@ -3,13 +3,14 @@ import { haptic, playSound } from '../shared/fx'
 import { useState } from 'react'
 import { Hourglass, PartyPopper } from 'lucide-react'
 import { useApp } from '../store'
-import { josa, type Reward } from '../data'
+import { josa, type Exchange, type Reward } from '../data'
 import { Mascot, RewardIcon, StarShape, cx } from '../shared/ui'
 import { KidButton, StarPill } from './parts'
 
 export default function KidShop({ toast }: { toast: (t: string) => void }) {
-  const { rewards, allRewards, exchanges, available, reserved, requestExchange, cancelExchange, say } = useApp()
+  const { rewards, allRewards, exchanges, available, reserved, requestExchange, cancelExchange } = useApp()
   const [confirm, setConfirm] = useState<Reward | null>(null)
+  const [cancel, setCancel] = useState<{ ex: Exchange; reward: Reward } | null>(null)
 
   const pendingNames = exchanges
     .filter((e) => e.status === 'requested')
@@ -33,8 +34,8 @@ export default function KidShop({ toast }: { toast: (t: string) => void }) {
         </div>
         {reserved > 0 && (
           <div className="max-w-[260px] rounded-[16px] bg-kp-50 px-4 py-3">
-            <p className="kid-label text-kp-600">곧 쓸 별 {reserved}개</p>
-            <p className="kid-body text-gray-600">{pendingNames.join(', ')} 기다리는 중</p>
+            <p className="kid-label text-kp-600">잠깐 맡겨 둔 별 {reserved}개</p>
+            <p className="kid-body text-gray-600">{pendingNames.join(', ')} 받으려고 맡겨 뒀어</p>
           </div>
         )}
       </section>
@@ -62,19 +63,17 @@ export default function KidShop({ toast }: { toast: (t: string) => void }) {
                 </div>
                 <div className="mt-auto w-full">
                   {r.soldOut ? (
-                    <p className="kid-label py-3 text-gray-600">지금은 품절이야</p>
+                    <p className="kid-label py-3 text-gray-600">지금은 바꿀 수 없어</p>
                   ) : pending ? (
-                    <div className="space-y-1">
+                    <div className="space-y-2">
                       <span className="kid-label flex min-h-14 items-center justify-center gap-2 rounded-[28px] bg-kp-50 text-kp-600">
-                        <Hourglass size={22} /> 엄마 아빠가 확인 중
+                        <Hourglass size={22} /> 엄마 아빠에게 물어보는 중
                       </span>
                       <button
-                        className="kid-label min-h-11 w-full text-gray-600 underline"
-                        onClick={async () => {
-                          if (await cancelExchange(pending.id)) say('신청을 취소했어. 별은 그대로야')
-                        }}
+                        className="kid-label min-h-14 w-full rounded-[28px] border-2 border-gray-300 bg-white text-gray-800 transition-transform duration-100 active:scale-[0.96]"
+                        onClick={() => setCancel({ ex: pending, reward: r })}
                       >
-                        신청 취소
+                        안 바꿀래
                       </button>
                     </div>
                   ) : approved ? (
@@ -97,6 +96,34 @@ export default function KidShop({ toast }: { toast: (t: string) => void }) {
               </article>
             )
           })}
+        </div>
+      )}
+
+      {/* 신청 취소 확인 */}
+      {cancel && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center p-8">
+          <div className="anim-fade absolute inset-0 bg-[rgba(31,41,55,0.4)]" onClick={() => setCancel(null)} />
+          <div role="dialog" aria-modal className="anim-pop relative flex w-full max-w-[480px] flex-col items-center gap-5 rounded-[28px] bg-white p-8 text-center shadow-pop">
+            <RewardIcon icon={cancel.reward.icon} size={112} />
+            <div className="break-keep">
+              <p className="kid-title text-gray-800">{cancel.reward.name}, 안 바꿀까?</p>
+              <p className="kid-body mt-2 text-gray-600">맡겨 둔 별 {cancel.ex.stars}개는 다시 돌아와</p>
+            </div>
+            <div className="flex w-full flex-col gap-3">
+              <KidButton
+                onClick={async () => {
+                  const id = cancel.ex.id
+                  setCancel(null)
+                  if (await cancelExchange(id)) toast('알았어, 안 바꿀게. 별은 그대로야')
+                }}
+              >
+                응, 안 바꿀래
+              </KidButton>
+              <KidButton variant="secondary" onClick={() => setCancel(null)}>
+                아니, 기다릴래
+              </KidButton>
+            </div>
+          </div>
         </div>
       )}
 

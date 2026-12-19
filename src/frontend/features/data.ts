@@ -48,7 +48,7 @@ export const REWARD_ICONS: Record<RewardIconKey, { icon: LucideIcon; fg: string;
 
 /* ---------- 날짜 ---------- */
 /** 한국 시간 기준 오늘 (YYYY-MM-DD) */
-function kstToday() {
+export function kstToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 }
 export const TODAY = kstToday()

@@ -26,7 +26,9 @@ export default function KidApp() {
   const mainRef = useRef<HTMLDivElement>(null)
   const [fly, setFly] = useState<{ key: number; x: number; y: number; dx: number; dy: number } | null>(null)
   const [bumpKey, setBumpKey] = useState(0)
-  const [praise, setPraise] = useState<string | null>(null)
+  /** 체크·되돌리기 안내. 카드를 덮지 않게 아래 메뉴 위에 자리를 만들어 보여 준다 */
+  const [praise, setPraise] = useState<{ id: string; text: string; done: boolean } | null>(null)
+  const lastTap = useRef({ seq: 0 })
   const [celebrate, setCelebrate] = useState(false)
   const [burst, setBurst] = useState<{ key: number; x: number; y: number; stars: number } | null>(null)
   const [sound, setSound] = useState(true)
@@ -63,8 +65,20 @@ export default function KidApp() {
     if (!h) return
     const checking = !h.done
     const request = app.kidToggle(id) // 화면은 바로 바뀌고, 결과는 서버 응답으로 맞춘다
+    const tap = ++lastTap.current.seq
+    const say = (text: string, done: boolean, ms: number) => {
+      setPraise({ id, text, done })
+      clearTimeout(praiseTimer.current)
+      praiseTimer.current = window.setTimeout(() => setPraise(null), ms)
+      // 안내 자리가 생기면서 누른 카드가 밀려 가려졌으면 다시 보이게 한다
+      setTimeout(() => mainRef.current?.querySelector(`[data-hw="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60)
+    }
     if (!checking) {
       playSound('undo') // 해제는 조용히
+      setPraise(null)
+      void request.then((res) => {
+        if (!res.done && tap === lastTap.current.seq) say('괜찮아! 아직 안 한 걸로 바꿨어', false, 3000)
+      })
       return
     }
     haptic(12)
@@ -87,11 +101,12 @@ export default function KidApp() {
     }
     void request.then((res) => {
       if (!res.done) return // 서버가 받아들이지 않음: 안내는 토스트로 나온다
-      setPraise(res.praise ?? `잘했어! 별 ${h.stars}개 받았어`)
-      clearTimeout(praiseTimer.current)
-      praiseTimer.current = window.setTimeout(() => setPraise(null), 1600)
+      if (tap !== lastTap.current.seq) return // 그 사이 다른 것을 눌렀거나 되돌렸다
+      // 축하 화면이 덮는 시간만큼 안내를 더 오래 남긴다
+      say(res.praise ?? `잘했어! 별 ${h.stars}개 받았어`, true, res.allDone ? 10000 : 6000)
       if (res.allDone)
         setTimeout(() => {
+          if (tap !== lastTap.current.seq) return
           setCelebrate(true)
           haptic([30, 40, 30, 40, 60])
           playSound('fanfare')
@@ -178,14 +193,24 @@ export default function KidApp() {
       <PullIndicator pull={pull} refreshing={refreshing} top={withHeader ? 80 : 64} kid />
 
       <main ref={mainRef} className="no-scrollbar flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[720px] px-6 pt-4 pb-10">
-          {screen === 'today' && <KidToday onCheck={onCheck} go={go} />}
+        <div className={cx('mx-auto max-w-[720px] px-6 pt-4 pb-10', screen === 'today' && 'lg:max-w-none')}>
+          {screen === 'today' && <KidToday onCheck={onCheck} undoable={praise?.done ? praise.id : null} go={go} />}
           {screen === 'shop' && <KidShop toast={setToast} />}
           {screen === 'records' && <KidRecords go={go} />}
           {screen === 'weekly' && <KidWeekly />}
           {screen === 'news' && <KidNews />}
         </div>
       </main>
+
+      {praise && screen === 'today' && (
+        <div role="status" className="anim-fade flex shrink-0 items-center gap-3 bg-gray-800 px-5 py-3 text-white">
+          <Mascot size={48} mood={praise.done ? 'cheer' : 'hello'} className={praise.done ? 'anim-wiggle' : undefined} />
+          <span className="min-w-0 flex-1 break-keep">
+            <span className="kid-card block">{praise.text}</span>
+            {praise.done && <span className="kid-body block">잘못 눌렀으면 다시 눌러 봐</span>}
+          </span>
+        </div>
+      )}
 
       <nav className="flex h-20 shrink-0 items-center justify-around border-t border-kline bg-white px-4" aria-label="아이 메뉴">
         {(
@@ -216,7 +241,7 @@ export default function KidApp() {
       {/* 별 날아가기 (LYR-102) */}
       {fly && (
         <span
-          key={fly.key}
+          key={`fly-${fly.key}`}
           className="pointer-events-none absolute z-50"
           style={
             {
@@ -232,14 +257,7 @@ export default function KidApp() {
         </span>
       )}
 
-      {burst && <Burst key={burst.key} x={burst.x} y={burst.y} stars={burst.stars} />}
-
-      {praise && (
-        <div role="status" className="anim-toast kid-card absolute bottom-[100px] left-1/2 z-40 flex items-center gap-3 rounded-full bg-gray-800 py-3 pr-6 pl-3 whitespace-nowrap text-white shadow-pop">
-          <Mascot size={40} mood="cheer" className="anim-wiggle" />
-          {praise}
-        </div>
-      )}
+      {burst && <Burst key={`burst-${burst.key}`} x={burst.x} y={burst.y} stars={burst.stars} />}
 
       {celebrate && (
         <button

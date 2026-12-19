@@ -8,8 +8,8 @@ export function cx(...c: (string | false | null | undefined)[]) {
 }
 
 /** 사용자가 입력한 글을 띄어쓰기 그대로 보여 준다 (HTML 은 이어진 공백을 하나로 합친다) */
-export function Raw({ children }: { children: ReactNode }) {
-  return <span className="whitespace-pre">{children}</span>
+export function Raw({ children, wrap }: { children: ReactNode; wrap?: boolean }) {
+  return <span className={wrap ? 'whitespace-pre-wrap' : 'whitespace-pre'}>{children}</span>
 }
 
 /* ---------- 별 모양 (채움 / 반 / 빈) ---------- */

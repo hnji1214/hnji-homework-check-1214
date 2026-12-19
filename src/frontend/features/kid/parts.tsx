@@ -1,8 +1,11 @@
 "use client"
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronUp, Heart, PencilLine } from 'lucide-react'
-import { SUBJECTS, wd, type Homework } from '../data'
+import { Check, Heart, PencilLine } from 'lucide-react'
+import { SUBJECTS, type Homework, type SubjectKey } from '../data'
 import { Raw, StarShape, SubjectIcon, cx } from '../shared/ui'
+
+/** 아이 화면의 과목 이름 ('기타'는 아이가 모르는 말이라 바꿔 보여 준다) */
+export const kidSubject = (k: SubjectKey) => (k === 'etc' ? '다른 숙제' : SUBJECTS[k].name)
 
 export function StarPill({ n, size = 'md' }: { n: number; size?: 'md' | 'lg' }) {
   return (
@@ -51,15 +54,13 @@ export function KidButton({
 export function HomeworkCard({
   h,
   onCheck,
-  showDate,
-  onMove,
+  tomorrow,
 }: {
   h: Homework
   onCheck: (id: string, el: HTMLElement) => void
-  showDate?: boolean
-  onMove?: (dir: -1 | 1) => void
+  /** 내일 숙제: 오늘 숙제와 헷갈리지 않게 '내일' 표시를 붙인다 */
+  tomorrow?: boolean
 }) {
-  const s = SUBJECTS[h.subject]
   // 아직 -> 다 했어로 바뀐 순간에만 반짝 효과를 낸다 (화면에 처음 나타날 때는 제외)
   const prev = useRef(h.done)
   const [just, setJust] = useState(false)
@@ -74,9 +75,10 @@ export function HomeworkCard({
   }, [h.done])
   return (
     <div
+      data-hw={h.id}
       className={cx(
-        'rounded-[28px] p-5 transition-colors duration-300',
-        h.done ? 'bg-[#EEF8EA]' : 'bg-kcard',
+        'scroll-my-3 rounded-[28px] p-5 transition-colors duration-300',
+        h.done ? 'bg-[#EEF8EA]' : tomorrow ? 'border-2 border-dashed border-kline bg-white' : 'bg-kcard',
         just && 'anim-card-pulse',
       )}
     >
@@ -84,7 +86,7 @@ export function HomeworkCard({
         <button
           type="button"
           aria-pressed={h.done}
-          aria-label={`${h.title}, ${h.done ? '다 했어. 누르면 아직이야로 바뀌어' : '아직 안 했어. 누르면 다 했어로 바뀌어'}`}
+          aria-label={`${tomorrow ? '내일 숙제 ' : ''}${h.title}, ${h.done ? '다 했어. 누르면 아직이야로 바뀌어' : '아직 안 했어. 누르면 다 했어로 바뀌어'}`}
           onClick={(e) => onCheck(h.id, e.currentTarget)}
           className="relative -m-2 flex h-14 w-14 shrink-0 items-center justify-center rounded-full transition-transform duration-100 active:scale-90"
         >
@@ -100,27 +102,17 @@ export function HomeworkCard({
         </button>
         <SubjectIcon subject={h.subject} size={48} />
         <div className="min-w-0 flex-1">
-          <div className={cx('kid-card truncate transition-colors duration-300', h.done ? 'text-gray-500 line-through decoration-done-fill decoration-[3px]' : 'text-gray-800')}><Raw>{h.title}</Raw></div>
+          <div className={cx('kid-card line-clamp-2 break-keep [overflow-wrap:anywhere] transition-colors duration-300', h.done ? 'text-gray-500 line-through decoration-done-fill decoration-[3px]' : 'text-gray-800')}><Raw wrap>{h.title}</Raw></div>
           <div className="kid-body text-gray-600">
             {h.fromYesterday && !h.done && <span className="mr-2 inline-block rounded-full bg-kp-100 px-3 font-bold text-kp-700">어제 못 한 거</span>}
-            {showDate && <span className="font-bold text-kp-600">{wd(h.date)}요일 · </span>}
-            {[s.name, h.amount].filter(Boolean).join(' · ')}
+            {tomorrow && <span className="mr-2 inline-block rounded-full bg-kp-500 px-3 font-bold text-white">내일</span>}
+            {[kidSubject(h.subject), h.amount].filter(Boolean).join(' · ')}
           </div>
         </div>
         {h.done ? (
           <span className="kid-label flex shrink-0 items-center gap-1 text-done-text">다 했어!</span>
         ) : (
           <StarPill n={h.stars} />
-        )}
-        {onMove && !h.done && (
-          <div className="flex shrink-0 flex-col">
-            <button type="button" aria-label="위로 옮기기" onClick={() => onMove(-1)} className="flex h-7 w-9 items-center justify-center rounded-md text-gray-500 active:bg-gray-100">
-              <ChevronUp size={20} />
-            </button>
-            <button type="button" aria-label="아래로 옮기기" onClick={() => onMove(1)} className="flex h-7 w-9 items-center justify-center rounded-md text-gray-500 active:bg-gray-100">
-              <ChevronDown size={20} />
-            </button>
-          </div>
         )}
       </div>
       {h.note && (
