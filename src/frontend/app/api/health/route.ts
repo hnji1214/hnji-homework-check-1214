@@ -4,8 +4,11 @@ import { db } from '@/lib/server/db'
 
 export async function GET() {
   try {
-    await db()`select 1`
-    return NextResponse.json({ status: 'success', data: { db: 'ok' } })
+    // 배포한 코드에 필요한 DB 변경(0003 기간 숙제)이 적용됐는지도 함께 알려 준다
+    const [r] = await db()`
+      select exists (select 1 from information_schema.columns
+        where table_schema = 'public' and table_name = 'homeworks' and column_name = 'start_date') as ready`
+    return NextResponse.json({ status: 'success', data: { db: 'ok', schemaReady: r.ready } })
   } catch (e) {
     // 원인 진단용 서버 로그 (비밀번호는 남기지 않음, 응답에는 노출하지 않음)
     const err = e as { code?: string; message?: string }
