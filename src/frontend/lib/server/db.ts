@@ -17,6 +17,8 @@ function client(): postgres.Sql {
   g.__hwSql = postgres(url, {
     max: 5,
     prepare: false,
+    // Supabase 트랜잭션 풀러(6543)는 한 연결에 질의를 연달아 보내면(pipelining) 응답이 멈추거나 섞일 수 있어, 한 번에 하나씩만 보낸다
+    max_pipeline: 1,
     ssl: 'require',
     idle_timeout: 20,
     connect_timeout: 10,
